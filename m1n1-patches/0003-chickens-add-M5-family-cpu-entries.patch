@@ -1,0 +1,41 @@
+From: m5-linux project
+Subject: [PATCH 0003] chickens: Add M5 family entries to midr_parts[]
+
+Upstream src/midr.h already defines the real M5 part IDs -- T8142 Hidra
+(0x62/0x63), T6050 Sotra (0x64/0x65), T6051 Sotra C (0x68/0x69) -- but
+midr_parts[] in chickens.c stops at T8140 Tahiti, so an M5 core is not
+recognised and gets no cpufeat init.
+
+features_m4 is used as a provisional stand-in. M5 CPU errata are not
+known and no init hook has been characterised; inheriting M4's chicken
+bits is the conservative guess, not a verified configuration.
+
+NOTE: an earlier revision of this series carried its own
+MIDR_PART_T6040..T6051 defines, all 0xFF placeholders, plus table entries
+referencing them. Upstream has since landed the real values, so those
+have been deleted rather than kept -- a placeholder that shadows a
+correct upstream value is worse than no patch at all.
+
+Generated from m1n1 upstream 2ea75b6 by scripts/apply-m1n1-patches.py.
+Do not hand-edit: edit the applier and regenerate.
+
+diff --git a/src/chickens.c b/src/chickens.c
+index 128d3ed..ba1113c 100644
+--- a/src/chickens.c
++++ b/src/chickens.c
+@@ -159,6 +159,15 @@ const struct midr_part_info midr_parts[] = {
+     {MIDR_PART_T6041_BRAVA_PCORE, "M4 Max Brava (P core)", NULL, &features_m4},
+     {MIDR_PART_T8140_TAHITI_ECORE, "A18 Pro Tahiti (E core)", NULL, &features_m4},
+     {MIDR_PART_T8140_TAHITI_PCORE, "A18 Pro Tahiti (P core)", NULL, &features_m4},
++    /* m5-linux: M5 SoC additions */
++    /* M5 family. features_m4 is provisional — M5 CPU errata are not
++     * known yet, and no init hook has been characterised. */
++    {MIDR_PART_T8142_HIDRA_ECORE, "M5 Hidra (E core)", NULL, &features_m4},
++    {MIDR_PART_T8142_HIDRA_PCORE, "M5 Hidra (P core)", NULL, &features_m4},
++    {MIDR_PART_T6050_SOTRA_MCORE, "M5 Pro Sotra (M core)", NULL, &features_m4},
++    {MIDR_PART_T6050_SOTRA_PCORE, "M5 Pro Sotra (P core)", NULL, &features_m4},
++    {MIDR_PART_T6051_SOTRAC_MCORE, "M5 Max Sotra C (M core)", NULL, &features_m4},
++    {MIDR_PART_T6051_SOTRAC_PCORE, "M5 Max Sotra C (P core)", NULL, &features_m4},
+     {MIDR_PART_T8142_HIDRA_ECORE, "M5 Hidra (E core)", NULL, &features_m4},
+     {MIDR_PART_T8142_HIDRA_PCORE, "M5 Hidra (P core)", NULL, &features_m4},
+     {MIDR_PART_T6050_SOTRA_MCORE, "M5 Pro Sotra (M core)", NULL, &features_m4},

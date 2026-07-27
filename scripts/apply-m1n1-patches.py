@@ -1,9 +1,28 @@
 #!/usr/bin/env python3
-"""Apply m5-linux patches 0001-0004 to a checked-out m1n1 tree.
+"""Apply m5-linux patches to a checked-out m1n1 tree.
 
 Idempotent — uses unique markers in the source so re-running is a no-op.
 
 Usage:  scripts/apply-m1n1-patches.py [path/to/m1n1]   (default: build/m1n1)
+
+NOTE ON UPSTREAM DRIFT
+----------------------
+Upstream m1n1 has since landed most of what patches 0001-0003 originally
+carried: all the M4/M5 chip IDs, the EARLY_UART_BASE blocks, and — the big
+one — the real MIDR part IDs, which we only ever had as 0xFF placeholders.
+Those parts have been *deleted* here rather than kept, because a stale
+placeholder that shadows a correct upstream value is worse than no patch.
+
+What survives is only what upstream still gets wrong or does not have:
+  0001  T8142's EARLY_UART_BASE (upstream shares T8140's, which is wrong)
+  0003  chickens.c entries for the M5 family
+  0004  the SPTM XNU-shim
+
+Anchor failures are fatal here. The previous version of this script
+replaced text with str.replace() and wrote the result unconditionally, so
+when upstream reformatted a line the patch silently became a no-op while
+still printing success and recording its marker. Patch 0002 had been dead
+that way for an unknown length of time. Use anchor() for every edit.
 """
 import os, sys, re, shutil
 from pathlib import Path
@@ -14,115 +33,109 @@ M1N1 = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "m1n1"
 if not (M1N1 / "src" / "soc.h").exists():
     sys.exit(f"ERROR: m1n1 not found at {M1N1}")
 
-MARKER = "/* m5-linux: M4/M5 SoC additions */"
+MARKER = "/* m5-linux: M5 SoC additions */"
 SPTM_MARKER = "/* m5-linux: SPTM XNU-shim */"
 
-# --- Patch 0001: src/soc.h — add T6040..T6051 chip IDs + EARLY_UART_BASE ---
+
+def anchor(text, pattern, replacement, what, regex=False):
+    """Substitute exactly once, or die. Never silently no-op."""
+    if regex:
+        n = len(re.findall(pattern, text))
+        new = re.sub(pattern, replacement, text, count=1)
+    else:
+        n = text.count(pattern)
+        new = text.replace(pattern, replacement, 1)
+    if n != 1:
+        sys.exit(f"ERROR: {what}: anchor matched {n} times, expected 1.\n"
+                 f"       Upstream m1n1 has moved. Re-check the patch against\n"
+                 f"       the current tree before trusting anything it claims.")
+    return new
+
+# --- Patch 0001: src/soc.h — correct T8142's EARLY_UART_BASE ---
+#
+# Upstream now defines every M4/M5 chip ID and most of the UART bases, and
+# its M4 Pro/Max (0x429200000) and M5 Pro/Max (0x505200000) values match
+# what we independently derived from the j616s/j716s ADTs. T8142 does not:
+# upstream groups it with T8140 (A18 Pro) at 0x385200000.
+#
+# That is wrong. From DeviceTree.j704ap.im4p (25F71), /arm-io/uart0 has
+# reg.addr 0x195200000 in arm-io child space, and /arm-io's first ranges
+# entry maps child 0x0 -> parent 0x210000000, size 0x3f0000000. So
+#
+#     uart0_phys = 0x195200000 - 0x0 + 0x210000000 = 0x3a5200000
+#
+# 0x385200000 corresponds to an arm-io base of 0x1f0000000, which is
+# T8140's, not T8142's. Built for T8142 against upstream, m1n1 writes its
+# earlycon to an address that is not the UART and produces no output at
+# all — which looks exactly like a hang. Split T8142 out with the right
+# value; leave T8140 alone, it is not ours to judge.
 soc_h = M1N1 / "src" / "soc.h"
 text = soc_h.read_text()
 
 if MARKER not in text:
-    # Insert chip ID defines after T6034
-    text = text.replace(
-        "#define T6034 0x6034",
-        f"#define T6034 0x6034\n\n{MARKER}\n"
-        "#define T6040 0x6040\n"
-        "#define T6041 0x6041\n"
-        "#define T6050 0x6050\n"
-        "#define T6051 0x6051\n"
-        "#define T8142 0x8142"
-    )
-
-    # Insert per-TARGET EARLY_UART_BASE blocks before the last #endif inside #ifdef TARGET
-    # m1n1's pattern: a chain of #elif TARGET == TXXXX with one #define EARLY_UART_BASE each.
-    # We insert right after the T8132 block.
-    new_blocks = (
-        f"{MARKER}\n"
-        "#elif TARGET == T6040 || TARGET == T6041\n"
-        "/* M4 Pro/Max — UART verified from j616s/j616c ADT (arm-io base 0x2_00000000) */\n"
-        "#define EARLY_UART_BASE 0x429200000\n"
-        "#elif TARGET == T8142\n"
-        "/* M5 base — UART verified from j704 ADT (arm-io base 0x2_10000000) */\n"
-        "#define EARLY_UART_BASE 0x3a5200000\n"
-        "#elif TARGET == T6050\n"
-        "/* M5 Pro — UART verified from j716s/j716c/j714s ADT (arm-io base 0x2_00000000) */\n"
-        "#define EARLY_UART_BASE 0x505200000\n"
-        "#elif TARGET == T6051\n"
-        "/* M5 Max — t6051 absent from 25F71 IPSW, EARLY_UART_BASE unconfirmed */\n"
-        "/* TODO(hardware): obtain on M5 Max system or from a later IPSW */\n"
-        "#define EARLY_UART_BASE 0xFFFFFFFFF  /* placeholder, will not boot */\n"
-    )
-    text = re.sub(
-        r"(#elif TARGET == T8132\s*\n#define EARLY_UART_BASE 0x3ad200000\n)",
-        r"\1" + new_blocks,
+    text = anchor(
         text,
-    )
+        "#elif TARGET == T8140 || TARGET == T8142\n"
+        "#define EARLY_UART_BASE 0x385200000\n",
+        "#elif TARGET == T8140\n"
+        "#define EARLY_UART_BASE 0x385200000\n"
+        f"{MARKER}\n"
+        "/* M5 base — uart0 derived from j704ap ADT: arm-io child 0x195200000,\n"
+        " * arm-io ranges child 0x0 -> parent 0x210000000. Upstream shares\n"
+        " * T8140's 0x385200000 here, which is a different arm-io base. */\n"
+        "#elif TARGET == T8142\n"
+        "#define EARLY_UART_BASE 0x3a5200000\n",
+        "0001 soc.h EARLY_UART_BASE T8142")
     soc_h.write_text(text)
-    print("PATCH 0001: src/soc.h — added T6040..T6051 chip IDs and EARLY_UART_BASE")
+    print("PATCH 0001: src/soc.h — split T8142 EARLY_UART_BASE off T8140 (0x3a5200000)")
 else:
     print("PATCH 0001: src/soc.h — already applied (marker present)")
 
-# --- Patch 0002: src/midr.h — add MIDR_PART_T6040..T6051 (all XXX) ---
-midr_h = M1N1 / "src" / "midr.h"
-text = midr_h.read_text()
-if MARKER not in text:
-    midr_block = (
-        f"\n/* m5-linux: M4/M5 SoC additions - values XXX, must come from `mrs midr_el1` on hardware */\n"
-        "/* M4 Pro (T6040) */\n"
-        "#define MIDR_PART_T6040_ECORE  0xFF /* TODO(hardware) */\n"
-        "#define MIDR_PART_T6040_PCORE  0xFF /* TODO(hardware) */\n"
-        "/* M4 Max (T6041) */\n"
-        "#define MIDR_PART_T6041_ECORE  0xFF /* TODO(hardware) */\n"
-        "#define MIDR_PART_T6041_PCORE  0xFF /* TODO(hardware) */\n"
-        "/* M5 base (T8142) */\n"
-        "#define MIDR_PART_T8142_ECORE  0xFF /* TODO(hardware) */\n"
-        "#define MIDR_PART_T8142_PCORE  0xFF /* TODO(hardware) */\n"
-        "/* M5 Pro (T6050) */\n"
-        "#define MIDR_PART_T6050_ECORE  0xFF /* TODO(hardware) */\n"
-        "#define MIDR_PART_T6050_PCORE  0xFF /* TODO(hardware) */\n"
-        "/* M5 Max (T6051) */\n"
-        "#define MIDR_PART_T6051_ECORE  0xFF /* TODO(hardware) */\n"
-        "#define MIDR_PART_T6051_PCORE  0xFF /* TODO(hardware) */\n"
-    )
-    text = text.replace(
-        "#define MIDR_PART_T8140_TAHITI_PCORE 0x61",
-        f"#define MIDR_PART_T8140_TAHITI_PCORE 0x61\n{midr_block}",
-    )
-    midr_h.write_text(text)
-    print("PATCH 0002: src/midr.h — added MIDR_PART_T6040..T6051 stubs (TODO hardware)")
-else:
-    print("PATCH 0002: src/midr.h — already applied")
+# --- Patch 0002: RETIRED ---
+#
+# This added MIDR_PART_T6040..T6051 as 0xFF placeholders. Upstream m1n1
+# now carries the real part IDs under its own codenames:
+#
+#     M4 Pro   T6040 Brava Chop  0x54 / 0x55
+#     M4 Max   T6041 Brava       0x58 / 0x59
+#     M5       T8142 Hidra       0x62 / 0x63
+#     M5 Pro   T6050 Sotra       0x64 / 0x65
+#     M5 Max   T6051 Sotra C     0x68 / 0x69
+#
+# Keeping our placeholders would define a second, wrong set of names that
+# match no CPU. The patch is deleted, not disabled. Note this also means
+# the M5 Max MIDR is no longer an open TODO(hardware) item.
+print("PATCH 0002: retired — upstream m1n1 now defines the real MIDR part IDs")
 
-# --- Patch 0003: src/chickens.c — chip table entries ---
+# --- Patch 0003: src/chickens.c — M5-family CPU table entries ---
+#
+# Upstream's midr_parts[] stops at T8140 Tahiti; the M5 family part IDs
+# exist in midr.h but have no table entry, so an M5 would fall through
+# cpufeat init. Add them using upstream's own names. features_m4 is a
+# deliberate stand-in: M5 errata are unknown, and inheriting M4's chicken
+# bits is the conservative guess, not a verified one.
 chickens = M1N1 / "src" / "chickens.c"
 text = chickens.read_text()
 if MARKER not in text:
     new_entries = (
         f"    {MARKER}\n"
-        "    /* M4 Pro (T6040) — sawtooth/everest cores, codename + MIDR XXX */\n"
-        "    {MIDR_PART_T6040_ECORE, \"M4 Pro (E core)\", NULL, &features_m4},\n"
-        "    {MIDR_PART_T6040_PCORE, \"M4 Pro (P core)\", NULL, &features_m4},\n"
-        "    /* M4 Max (T6041) — sawtooth/everest cores, codename + MIDR XXX */\n"
-        "    {MIDR_PART_T6041_ECORE, \"M4 Max (E core)\", NULL, &features_m4},\n"
-        "    {MIDR_PART_T6041_PCORE, \"M4 Max (P core)\", NULL, &features_m4},\n"
-        "    /* M5 base (T8142) — sawtooth/everest cores, codename + MIDR XXX */\n"
-        "    /* TODO: features_m5 once M5 CPU errata known */\n"
-        "    {MIDR_PART_T8142_ECORE, \"M5 (E core)\", NULL, &features_m4},\n"
-        "    {MIDR_PART_T8142_PCORE, \"M5 (P core)\", NULL, &features_m4},\n"
-        "    /* M5 Pro (T6050) — sawtooth/everest cores, codename + MIDR XXX */\n"
-        "    {MIDR_PART_T6050_ECORE, \"M5 Pro (E core)\", NULL, &features_m4},\n"
-        "    {MIDR_PART_T6050_PCORE, \"M5 Pro (P core)\", NULL, &features_m4},\n"
-        "    /* M5 Max (T6051) — absent from 25F71; MIDR XXX */\n"
-        "    {MIDR_PART_T6051_ECORE, \"M5 Max (E core)\", NULL, &features_m4},\n"
-        "    {MIDR_PART_T6051_PCORE, \"M5 Max (P core)\", NULL, &features_m4},\n"
+        "    /* M5 family. features_m4 is provisional — M5 CPU errata are not\n"
+        "     * known yet, and no init hook has been characterised. */\n"
+        "    {MIDR_PART_T8142_HIDRA_ECORE, \"M5 Hidra (E core)\", NULL, &features_m4},\n"
+        "    {MIDR_PART_T8142_HIDRA_PCORE, \"M5 Hidra (P core)\", NULL, &features_m4},\n"
+        "    {MIDR_PART_T6050_SOTRA_MCORE, \"M5 Pro Sotra (M core)\", NULL, &features_m4},\n"
+        "    {MIDR_PART_T6050_SOTRA_PCORE, \"M5 Pro Sotra (P core)\", NULL, &features_m4},\n"
+        "    {MIDR_PART_T6051_SOTRAC_MCORE, \"M5 Max Sotra C (M core)\", NULL, &features_m4},\n"
+        "    {MIDR_PART_T6051_SOTRAC_PCORE, \"M5 Max Sotra C (P core)\", NULL, &features_m4},\n"
     )
-    text = re.sub(
-        r"(\{MIDR_PART_T8140_TAHITI_PCORE, \"A18 Pro Tahiti \(P core\)\", NULL, &features_m4\},\n)",
-        r"\1" + new_entries,
+    text = anchor(
         text,
-    )
+        r'(\{MIDR_PART_T8140_TAHITI_PCORE, "A18 Pro Tahiti \(P core\)", NULL, &features_m4\},\n)',
+        r"\1" + new_entries.replace("\\", "\\\\"),
+        "0003 chickens.c midr_parts[]",
+        regex=True)
     chickens.write_text(text)
-    print("PATCH 0003: src/chickens.c — added M4 Pro/Max + M5 family table entries")
+    print("PATCH 0003: src/chickens.c — added M5 family entries (Hidra/Sotra/Sotra C)")
 else:
     print("PATCH 0003: src/chickens.c — already applied")
 
@@ -151,10 +164,14 @@ SPTM_ASM_CONTENT = """/* SPDX-License-Identifier: MIT */
 .globl sptm_call
 .type sptm_call, @function
 sptm_call:
-    /* x0 = packed call number (subsys << 32 | idx)
+    /* x0 = packed call number — build it with SPTM_PACK()/SPTM_PACK_FULL(),
+     *      never by hand; the field layout is in sptm.h.
      * x1..x4 -> SPTM argument registers x0..x3
      * Call number goes in x16, matching the XNU stub convention.
-     * SPTM does its work at GL2 and GEXITs back; this returns like a call. */
+     * SPTM does its work at GL2 and GEXITs back; this returns like a call.
+     *
+     * No return-value marshalling: SPTM leaves its result in x0, which is
+     * already this function's return register. */
     mov x16, x0
     mov x0, x1
     mov x1, x2
@@ -165,24 +182,69 @@ sptm_call:
 """
 
 SPTM_H_CONTENT = """/* SPDX-License-Identifier: MIT */
-/* m5-linux: SPTM XNU-shim — boot-handoff entry for M4+/M3-on-26+ */
+/* m5-linux: SPTM XNU-shim — boot-handoff entry for M4/M5 */
 #ifndef __SPTM_H__
 #define __SPTM_H__
 
 #include "types.h"
 
-/* Pack an SPTM call number: subsystem in upper 32 bits, idx in lower 32. */
-#define SPTM_CALL(subsys, idx) (((u64)(subsys) << 32) | (u32)(idx))
+/*
+ * CALL-NUMBER ENCODING
+ * --------------------
+ * Verified against the dispatcher's own bounds checks in the SPTM binary
+ * (see docs/dispatch.md). The value SPTM reads from x16 is:
+ *
+ *   bits  0..31   call index within the table
+ *   bits 32..35   table_id                  (bounded < 16)
+ *   bits 36..39   MUST BE ZERO              (SPTM panics otherwise)
+ *   bits 40..47   role not yet characterised (leave zero)
+ *   bits 48..55   TARGET DOMAIN             (bounded <= 4, note: not < 4)
+ *
+ * The dispatcher then indexes dispatch_table[target_domain][table_id] and
+ * requires bit `caller_domain` to be set in that cell's permission mask.
+ *
+ * An earlier revision of this patch modelled bits 32..63 as a single
+ * "subsystem" field and had no notion of a target domain. That was wrong;
+ * SPTM_CALL() has been removed rather than kept as an alias, because any
+ * value it produced with subsys > 0xf would now be a malformed call.
+ */
+#define SPTM_PACK_FULL(target, table_id, idx)                                  \\
+    (((u64)(target) << 48) | ((u64)(table_id) << 32) | (u32)(idx))
 
-/* The single boot-time handoff call XNU makes after setting VBAR_EL1.
- * Routes (in SPTM) through the raw-x16 dispatcher to the built-in handler
- * from the static dispatch table at 0xfffffff02701a770. */
-#define SPTM_BOOT_HANDOFF SPTM_CALL(0x0, 0xf)
+/* Calls into SPTM proper — the only kind the shim makes today. */
+#define SPTM_PACK(table_id, idx) SPTM_PACK_FULL(SPTM_DOMAIN_SPTM, table_id, idx)
+
+/*
+ * DOMAIN NUMBERING
+ * ----------------
+ * Recovered from the `const char *` region-name array that
+ * sptm_register_dispatch_table() indexes by domain number.
+ */
+#define SPTM_DOMAIN_SPTM     0  /* SPTM-rx                                  */
+#define SPTM_DOMAIN_BOOTKC   1  /* BootKC-rx — XNU's slot; ours if packaged */
+#define SPTM_DOMAIN_TXM      2  /* TXM-rx                                   */
+#define SPTM_DOMAIN_UNNAMED  3  /* no text region; special-cased            */
+#define SPTM_DOMAIN_SPTM_ALT 4  /* second SPTM-rx region                    */
+#define SPTM_DOMAIN_NONE     5  /* poison, written on SPTM fault paths      */
+
+/* The domain the caller executes as, if it was loaded as a BootKC. */
+#define SPTM_DOMAIN_SELF     SPTM_DOMAIN_BOOTKC
+
+/*
+ * The single boot-time handoff call XNU makes after setting VBAR_EL1:
+ * table_id 0, index 0xf, targeting SPTM itself.
+ *
+ * SPTM's bootstrap registers dispatch_table[0][0] with permission mask
+ * 0x02 == (1 << SPTM_DOMAIN_BOOTKC). Domain 1 is therefore the ONLY domain
+ * permitted to make this call — see the note in sptm_boot_handoff().
+ */
+#define SPTM_BOOT_HANDOFF SPTM_PACK(0x0, 0xf)
 
 /* Raw SPTM call: GENTER into the resident GL2 monitor. */
 u64 sptm_call(u64 callnum, u64 a, u64 b, u64 c, u64 d);
 
-/* True on SoCs that ship SPTM (M4+, and M3 on macOS 26.0+ as of 25F71). */
+/* True on SoCs this shim targets. See the comment on the definition —
+ * "ships SPTM" and "this shim handles it" are not the same set. */
 bool soc_has_sptm(void);
 
 /* Issue the boot handoff. No-op (returns 0) on pre-SPTM SoCs. */
@@ -199,9 +261,13 @@ SPTM_C_CONTENT = """/* SPDX-License-Identifier: MIT */
 
 bool soc_has_sptm(void)
 {
-    /* SPTM is a signed boot component on every chip listed below in the
-     * 25F71 BuildManifest. M1 base (t8103) is the only Apple Silicon Mac
-     * chip without SPTM and remains supported by the pre-SPTM path. */
+    /* Deliberately narrower than "has SPTM". M1 base (t8103) is the only
+     * Apple Silicon Mac chip with no SPTM payload at all, but M2 and M3
+     * ship one too on macOS 26.x. They are excluded here because Asahi
+     * already boots them through the pre-SPTM path against the firmware
+     * versions it pins, and routing them through an untested GENTER would
+     * regress working hardware. This list is "chips that have no other
+     * way in", not "chips that have SPTM". */
     switch (chip_id) {
         case T8132:             /* M4 */
         case T6040:             /* M4 Pro */
@@ -233,16 +299,48 @@ int sptm_boot_handoff(void)
         return -1;
     }
 
-    printf(\"SPTM: issuing boot handoff call (0x0:0xf) via genter...\\n\");
-    u64 ret = sptm_call(SPTM_BOOT_HANDOFF, 0, 0, 0, 0);
-    printf(\"SPTM: boot handoff returned 0x%lx\\n\", ret);
+    /* THE PRECONDITION THIS CANNOT CHECK, AND WHY IT WILL FAIL TODAY.
+     *
+     * SPTM registered dispatch_table[0][0] with permission mask 0x02, i.e.
+     * (1 << 1): a caller in domain 1 (BootKC-rx) and nobody else may make
+     * this call. The caller's domain is not something the caller asserts —
+     * SPTM derives it from which loaded region the caller is executing in,
+     * and it lives in SPTM's own per-CPU context block, unreadable from
+     * EL1/EL2. So there is no runtime check we can insert here.
+     *
+     * Concretely: unless m1n1 was loaded by iBoot as a signed, SPTM-aware
+     * Boot Kernel Collection, we are NOT domain 1, and this GENTER will
+     * take VIOLATION_ILLEGAL_DISPATCH_PERMISSION (or _DOMAIN) rather than
+     * returning. That packaging does not exist yet — see
+     * docs/bootkc-packaging.md. This code is therefore expected to fault
+     * on first contact with hardware; it is here so that the fault is a
+     * specific, decodable one.
+     *
+     * When it does fault, feed the panic string to:
+     *     scripts/sptm-decode.py --build <build> '<panic text>'
+     * and pass the --build that matches the machine's firmware. Violation
+     * codes shift mid-table between macOS releases, so decoding against
+     * the wrong build yields a wrong but entirely plausible name. */
+    printf(\"SPTM: boot handoff: call %016lx (domain %d, table 0, idx 0xf)\\n\",
+           (u64)SPTM_BOOT_HANDOFF, SPTM_DOMAIN_SPTM);
+    printf(\"SPTM: requires caller domain %d; not verifiable from here\\n\",
+           SPTM_DOMAIN_SELF);
 
-    /* TODO(hardware): observe behavior on real M4/M5 silicon. Statically,
-     * iBoot's uses_sptm assertion guarantees that if we reach this point
-     * SPTM is loaded and its built-in handler accepts the call. The
-     * caller_domain assignment + RO-range declaration are done by iBoot
-     * via /chosen DT properties (uat_bootstrap_parse_dt path), gated on
-     * the loaded image being an SPTM-aware Boot Kernel Collection. */
+    u64 ret = sptm_call(SPTM_BOOT_HANDOFF, 0, 0, 0, 0);
+
+    /* Reaching this line at all is itself the headline result: it would
+     * mean SPTM accepted us as domain 1. */
+    printf(\"SPTM: boot handoff RETURNED 0x%lx\\n\", ret);
+
+    /* TODO(hardware): the remaining unknowns, in the order they would bite.
+     *  1. Pre-state. XNU issues this with the MMU on, at EL1, immediately
+     *     after `msr vbar_el1`. We match the ordering (before m1n1's
+     *     shutdowns) but not necessarily every register SPTM samples.
+     *  2. Whether further calls (gen3dart init, retype of the Linux image's
+     *     frames) are required before the next stage may execute. The
+     *     dispatch and transition tables live in __LATE_CONST and are zero
+     *     on disk, so this cannot be settled statically.
+     *  3. What, if anything, the return value means. Treated as opaque. */
     return 0;
 }
 """

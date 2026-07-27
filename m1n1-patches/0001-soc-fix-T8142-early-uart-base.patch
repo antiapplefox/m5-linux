@@ -1,0 +1,50 @@
+From: m5-linux project
+Subject: [PATCH 0001] soc: Split T8142 off T8140 and correct EARLY_UART_BASE
+
+Upstream m1n1 groups T8142 (M5) with T8140 (A18 Pro) and gives both
+EARLY_UART_BASE 0x385200000. That is wrong for T8142, and it is the very
+first address m1n1 touches, so getting it wrong produces no serial output
+at all -- indistinguishable from a hang.
+
+Derived from DeviceTree.j704ap.im4p (macOS 26.5, build 25F71):
+
+  /arm-io/uart0   reg.addr = 0x195200000  (arm-io child space)
+  /arm-io         ranges[0]: child 0x0 -> parent 0x210000000, size 0x3f0000000
+
+  uart0_phys = 0x195200000 - 0x0 + 0x210000000 = 0x3a5200000
+
+0x385200000 implies an arm-io base of 0x1f0000000, which is T8140's.
+T8140 is left untouched; this patch only splits T8142 out.
+
+Upstream's other M4/M5 UART bases were checked against the same method and
+agree: T6040/T6041 = 0x429200000 (j616s/j616c), T6050/T6051 = 0x505200000
+(j716s/j716c/j714s). Only T8142 differs.
+
+Reproduce:
+    ipsw download ipsw --macos --version 26.5 \
+        --pattern 'DeviceTree.*j704.*im4p' --flat
+    ipsw dtree --json DeviceTree.j704ap.im4p
+
+Generated from m1n1 upstream 2ea75b6 by scripts/apply-m1n1-patches.py.
+Do not hand-edit: edit the applier and regenerate.
+
+diff --git a/src/soc.h b/src/soc.h
+index 31391f9..73cb5b0 100644
+--- a/src/soc.h
++++ b/src/soc.h
+@@ -49,8 +49,14 @@
+ #define EARLY_UART_BASE 0x2a1200000
+ #elif TARGET == T8132
+ #define EARLY_UART_BASE 0x3ad200000
+-#elif TARGET == T8140 || TARGET == T8142
++#elif TARGET == T8140
+ #define EARLY_UART_BASE 0x385200000
++/* m5-linux: M5 SoC additions */
++/* M5 base — uart0 derived from j704ap ADT: arm-io child 0x195200000,
++ * arm-io ranges child 0x0 -> parent 0x210000000. Upstream shares
++ * T8140's 0x385200000 here, which is a different arm-io base. */
++#elif TARGET == T8142
++#define EARLY_UART_BASE 0x3a5200000
+ #elif TARGET == T6034 || TARGET == T6031
+ #define EARLY_UART_BASE 0x391200000
+ #elif TARGET == T8015
