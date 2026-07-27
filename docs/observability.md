@@ -103,6 +103,27 @@ at entry, itself unverified) or finding it statically in iBoot.
 Worth doing, and it is the single highest-value unknown for making
 progress observable.
 
+**Update 2026-07-27 — iBoot in hand, and the M5 route is DCP, not a flat
+framebuffer.** The j704/j813/j815 iBoot Stage 2 images were pulled from
+Apple's remote IPSW (no 18 GB download — `ipsw download ipsw --macos
+--build 25F71 --pattern 'iBoot\.(j704|j813|j815).*RELEASE.*im4p'`) and
+decompressed into `analysis/iboot/`. Strings in `iBoot.j704.RELEASE.payload`
+show the boot logo is composited through the **Display Coprocessor (DCP)**,
+not written to a static linear framebuffer:
+
+    display_dcp_create_surface(&surfaces[i], CS_ARGB8888, 1, &tmp_plane)
+    display_dcp_enable_normal_mode()
+    display_dcp_send_swap(&layer, timestamp)
+
+Consequence: "recover a physical base and paint it" is more involved than on
+a direct-scanout design. The base we want is the ARGB8888 *surface* backing
+memory that iBoot allocates and hands to DCP. Recovery paths, in order of
+tractability: (a) trace the surface allocation in iBoot's `display_dcp_*`
+path to see whether the backing address is a static constant or dynamically
+allocated; (b) recover it from `boot_args` `Video` at probe runtime (still
+gated on knowing `x0` at entry); (c) drive DCP ourselves (far harder). Next
+step is (a): disassemble around the `display_dcp_create_surface` call site.
+
 ## Consequence for how we sequence work
 
 Design probes so that the *failure* carries the information, and treat a
