@@ -378,7 +378,61 @@ named directly). The working move was `-R <shadow root>`.
 
 ---
 
-## 5. The immediate next milestone
+## 5. The validation experiment — DONE, and it passed
+
+**Run 2026-07-27 from 1TR. `coih` went from `absent` to
+`E6554B97…D07F6764CF` on the `SPTMTest` volume group. Custom boot
+objects are installable on M5.** Full write-up is finding 24 in
+`README.md`; the rest of this section is the original plan, kept
+because the method is the one we reuse for our own artifacts.
+
+What the run added beyond the pass/fail:
+
+- `kmutil` prints `found valid Mach-O binary, deriving Mach-O boot
+  properties...` — it derives entry point and lowest virtual address
+  from the Mach-O itself. The `--raw` path exists for non-Mach-O
+  objects; we do not need it.
+- **`nsih` did *not* change** — still `5A951FA1…`, the same Image4 the
+  volume group booted before, and `/System/Volumes/Preboot/7D9150A4-…/
+  boot/5A951FA1…/` is still its boot-objects directory. A custom boot
+  object is additive: `coih` is a separate slot alongside the normal
+  next-stage object, not a replacement for it. (An earlier draft of
+  this section claimed `nsih` changed and that `stng` went `1` → `6`.
+  Both were wrong: no pre-run `bputil` dump of this volume group was
+  ever recorded, so `stng` has no measured "before" at all, and the
+  Preboot path proves `nsih` was already `5A951FA1…`.)
+- Security Mode went Reduced → Permissive on its own, as finding 19
+  predicted. 3rd Party Kexts stayed Enabled.
+- `Macintosh HD` was confirmed untouched in the same `bputil -e`:
+  Full Security, `coih: absent`, 3rd Party Kexts Disabled.
+
+**It proves installation, not boot.** Whether iBoot and SPTM then
+execute the object is the next question, and the same known-good
+payload answers it at zero risk to our code.
+
+### How to tell what actually booted
+
+iBoot records it in the `chosen` node of the device tree, readable from
+a booted system without root:
+
+```
+ioreg -p IODeviceTree -n chosen -r -w0 | tr ',' '\n' \
+  | grep -E "boot-manifest-hash|boot-objects-path"
+```
+
+On `Macintosh HD` this returns `boot-manifest-hash = <76fcccf0…>` and
+`boot-objects-path = "/D8C510DD-…/boot/76FCCCF0…"`, matching that volume
+group's `nsih` exactly. So the property names the manifest that was
+actually used, per boot, and it is the cheap way to confirm a boot came
+from the object we think it did — no 1TR round trip, no root.
+
+Caveat that limits it right now: because `coih` is additive and `nsih`
+is unchanged, a successful SPTMTest boot will show the *same*
+`5A951FA1…` either way. This property distinguishes volume groups, not
+"did the custom object run". Answering that needs a payload that
+observably differs — see thread 1.
+
+Original plan follows.
 
 **Install a known-good boot object as a custom boot object, and watch
 `coih` change.**

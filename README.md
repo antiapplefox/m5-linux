@@ -30,10 +30,11 @@ what that shim has to do, from static analysis of Apple's firmware.
 
 ## The headline findings
 
-Mostly from the 25F71 (macOS 26.5) Universal Mac IPSW, statically — no
-hardware runs were performed. Findings 18–23 come from the target
-machine's own 25B78 firmware and its live device tree instead; each says
-which.
+Mostly from the 25F71 (macOS 26.5) Universal Mac IPSW, statically.
+Findings 18–23 come from the target machine's own 25B78 firmware and its
+live device tree instead; each says which. **Finding 24 is the first
+result produced by changing the state of the machine rather than
+reading it.**
 
 1. **SPTM is extractable.** `Firmware/sptm.<chip>.release.im4p` is
    **LZFSE-compressed and NOT encrypted** — decompresses to a clean ARM64e
@@ -491,6 +492,78 @@ which.
     that this AIC reports `AIC_REV & 0xff < 0x0b`, deduced because the
     driver would otherwise demand an `aic-numdies` property the ADT does
     not carry and would panic at boot. It is flagged as such in place.
+
+24. **A custom boot object can be installed on M5. `coih` is
+    settable.** Measured on the target machine, 2026-07-27, by running
+    the §5 experiment from 1TR. This is the first finding here that came
+    from changing the machine rather than reading it.
+
+    `kmutil configure-boot -c <boot object> -v /Volumes/SPTMTest`
+    completed, and `bputil -e` now reports on the `SPTMTest` volume
+    group:
+
+    | field | before | after |
+    |---|---|---|
+    | `coih` (CustomKC or fuOS Image4 Hash) | `absent` | `E6554B97…D07F6764CF` |
+    | `nsih` (Next Stage Image4 Hash) | `5A951FA1…` | `5A951FA1…` — **unchanged** |
+    | Security Mode | Reduced | Permissive |
+    | 3rd Party Kexts Status | Enabled | Enabled |
+
+    **`nsih` not changing is the informative part.** A custom boot object
+    is *additive*: it does not displace the kernelcache the volume group
+    already boots. `nsih` still names the same Image4, and
+    `/System/Volumes/Preboot/7D9150A4-…/boot/5A951FA1…/` is still the
+    boot-objects directory it pointed at before the run. `coih` is a
+    second, separate slot. Whatever consumes it does so alongside the
+    normal next-stage object, not instead of it — which is consistent
+    with the name (`CustomKC or fuOS`) and with `fuOS` being a
+    "firmware-update OS" that runs *and then hands back*.
+
+    This matters because `coih` was the project's scoreboard. Every dump
+    taken of this machine before today read `absent` on both volume
+    groups, and it was an open question whether the LocalPolicy on an
+    SPTM-era Mac would accept a custom boot object at all, or whether
+    Apple had closed the path that Asahi's generation relied on. It has
+    not been closed.
+
+    The payload under test was **deliberately not ours**: it is
+    byte-identical to the kernelcache that already boots that volume
+    group (sha256 `d457335f…3d214d`, 120,668,160 bytes), verified by
+    extracting the IM4P payload from the volume's own Preboot tree. So
+    the only variable was the installation mechanism.
+
+    `kmutil`'s own progress output is worth recording, because it is the
+    path our artifacts will take:
+
+        found valid Mach-O binary, deriving Mach-O boot properties...
+        wrapping boot object payload...
+        going to change bootpolicy to permissive...
+        updating local machine policy...
+        installing boot object...
+        done.
+
+    It parses the Mach-O, **derives** the entry point and lowest virtual
+    address from it rather than being told, wraps it in Image4, and
+    re-signs the LocalPolicy. The `--raw` path with explicit
+    `--entry-point` and `--lowest-virtual-address` exists for objects
+    that are not Mach-Os; we do not need it.
+
+    Three limits on what this proves. It proves **installation**, not
+    **boot** — the policy accepted the object; whether iBoot and SPTM
+    then execute it is a separate claim. It was done on the secondary
+    volume group only; `Macintosh HD` was confirmed unchanged in the
+    same `bputil -e` output, still Full Security with `coih: absent`.
+    And it required 1TR: `kmutil configure-boot` is recoveryOS-only
+    (`OVERVIEW: Configure custom boot object policy (recovery-mode
+    only)`), because re-signing a LocalPolicy needs the Owner Identity
+    Key, which the SEP releases only to a physically-present user in
+    recovery. Root under a booted macOS is not sufficient and there is
+    no flag that changes that.
+
+    Follow-up worth doing: determine whether `coih` is a pure function of
+    the payload. If it is the Image4 hash of the wrapped object and
+    carries no per-boot nonce, we can compute the expected `coih` offline
+    and verify an artifact installed correctly without a reboot.
 
 ## Relationship to upstream m1n1
 
