@@ -493,7 +493,35 @@ by itself (finding 19) — expected, not a mistake.
 
 ## 7. Open threads, roughly by value
 
-1. **The marker experiment: is `coih` consumed on a normal boot?**
+0. **Run the spin probe.** Needs the user in 1TR. Built and staged at
+   `/Volumes/SPTMTest - Data/m5-boot-test/probes/probe-spin.bin` — four
+   bytes, `14000000`, `b .`.
+
+   ```
+   kmutil configure-boot --raw \
+     -c "/Volumes/SPTMTest - Data/m5-boot-test/probes/probe-spin.bin" \
+     --lowest-virtual-address 0xfffffe0007004000 \
+     --entry-point 0xfffffe0007004000 \
+     -v /Volumes/SPTMTest
+   ```
+
+   Then try to boot `SPTMTest` and read the outcome off the table in
+   `docs/observability.md`: **a silent hang is the success case** — it
+   means an object we authored got the PC. A panic means it was
+   refused; boot `Macintosh HD`, grab the artifact from
+   `/Library/Logs/DiagnosticReports/`, decode with
+   `scripts/sptm-decode.py`.
+
+   Read `docs/observability.md` before designing any follow-up probe.
+   The short version: **there is no serial console available on this
+   machine** — the debug UART needs a DCSD-class USB-C cable we do not
+   have — so "print to the UART" is not the first milestone, and probes
+   must be built so that failure is what carries information.
+
+1. ~~The marker experiment: is `coih` consumed on a normal boot?~~
+   **— done, and it is.** See finding 25. Kept below for the method.
+
+   **The marker experiment: is `coih` consumed on a normal boot?**
    §5's run proved a custom boot object *installs*. It could not prove
    it *executes*, because the payload was byte-identical to `nsih` and
    `nsih` did not change — a successful boot looks the same whether
