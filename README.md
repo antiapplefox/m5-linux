@@ -369,6 +369,78 @@ hardware runs were performed.
     GXF](https://blog.svenpeter.dev/posts/m1_sprr_gxf/) — the original
     writeup the GL0/GL1/GL2 model in this repo rests on.
 
+22. **We can build BootKCs with Apple's own tooling, on a machine Apple
+    never shipped a KDK for — and doing so turns findings 19 and 20 from
+    inference into fact.** `kmutil create` refuses to run without a
+    Kernel Debug Kit matching the running build, and Apple never
+    published one for 25B78, the build this M5 ships; developer.apple.com
+    offers only the 26.1 betas 25B5062e and 25B5057f.
+
+    That refusal is not a signature check or an entitlement check. It is
+    a directory probe, and `kmutil`'s own `os_log` output names exactly
+    what it probes for:
+
+        matching KDK not found in /Library/Developer/KDKs
+        <kdk> Dev Kit does not contain <kdk>/System/Library/Extensions/
+            System.kext/PlugIns/Libkern.kext/Libkern
+
+    with the layout given by the path strings embedded in the binary:
+    `Library/Developer/KDKs/`, `System/Library/CoreServices/
+    SystemVersion.plist` (read for `ProductBuildVersion`), and
+    `System/Library/Kernels/`.
+
+    Every one of those files already ships in macOS. The machine carries
+    `/System/Library/Kernels/kernel.release.t8142` — the exact 25B78
+    kernel for this SoC — and the full `System.kext` pseudo-kext tree.
+    The *only* thing missing is the pseudo-kext executables, which is
+    precisely what a KDK adds. `scripts/build-bootkc-kmutil.sh` assembles
+    a synthetic KDK from the system's own files inside a shadow root and
+    points `kmutil` at it with `-R`. Nothing outside the output directory
+    is written, `/Library/Developer` is never touched, and no `sudo` is
+    involved.
+
+    The result is a genuine `MH_FILESET` arm64e `KER00` collection with
+    the same nine segments in the same order as Apple's, including
+    `__DATA_SPTM` at **exactly `0x54000`** — byte-for-byte the same size
+    as in Apple's shipping BootKC, because it is the SPTM interface
+    region and its shape is fixed by the monitor, not by the payload.
+
+    Built with `--split-ro-rx-tags --img4-encode`, the IM4P carries all
+    fourteen `kc*` tags, and they match the span partition **exactly**:
+
+    | role | letter | tag off (`f`) | tag size (`z`) |
+    | --- | --- | --- | --- |
+    | ro | `r` | `0x0` | `0x294000` |
+    | rs | `s` | `0x294000` | `0x54000` |
+    | rx | `x` | `0x2e8000` | `0x9bc000` |
+    | bx | `b` | `0xca4000` | `0x8000` |
+    | rw | `w` | `0xcac000` | `0x26c000` |
+    | le | `l` | `0xf18000` | `0xb0000` |
+
+    plus `kclo = 0xfffffe0007004000` (the lowest `vmaddr`) and
+    `kcep = 0xfffffe0007ca8000` (the base of `__TEXT_BOOT_EXEC`). The six
+    spans tile the file exactly — 16,547,840 bytes, no gaps, no overlap.
+
+    This settles several things at once. The `<role>f`/`<role>z` reading
+    of the tag names is confirmed rather than inferred. `kclo`/`kcep` are
+    confirmed a second way, independently of the `configure-boot` help
+    text. The span partition of finding 20 is no longer an observation
+    about one artifact we were handed — it is a property of what Apple's
+    packager *produces*, demonstrated on an artifact we built ourselves
+    and can rebuild at will. And the entry point living at the base of
+    `__TEXT_BOOT_EXEC` explains why that segment exists at all.
+
+    `scripts/verify-kc-tags.py` re-derives the spans from the Mach-O load
+    commands and diffs them against the emitted tags, so the claim is
+    checked against the artifact on every run instead of being trusted
+    from a table.
+
+    Caveat, stated plainly: the pseudo-kext binaries in the synthetic KDK
+    are stand-ins, not real KPI symbol stubs, so this builds
+    explicit-only collections — the kernel and nothing else. That is the
+    shape we want for a minimal BootKC, but linking actual kexts will
+    need genuine stubs. Nothing here has been booted.
+
 ## Relationship to upstream m1n1
 
 Upstream has landed most of what patches 0001–0003 originally carried.

@@ -382,3 +382,64 @@ Before any of this is attempted on the machine, the recovery precautions
 in the project notes apply: a second Mac and a USB-C cable ready for DFU
 restore, because a failed SPTM handoff on unsupported silicon can require
 a full restore that wipes the volume.
+
+## Confirmed by construction (2026-07-27)
+
+Everything above was read off Apple's shipping BootKC. It has now been
+re-derived from the other direction: by getting Apple's packager to
+build one for us and reading what it emits.
+
+`scripts/build-bootkc-kmutil.sh` does this on a machine for which Apple
+never shipped a Kernel Debug Kit. `kmutil create`'s KDK requirement turns
+out to be a directory probe, not a signature or entitlement check, and
+its own `os_log` names the two things it looks for:
+
+    matching KDK not found in /Library/Developer/KDKs
+    <kdk> Dev Kit does not contain <kdk>/System/Library/Extensions/
+        System.kext/PlugIns/Libkern.kext/Libkern
+
+The build match comes from `System/Library/CoreServices/
+SystemVersion.plist` (`ProductBuildVersion`), and the kernels from
+`System/Library/Kernels/`. All of that already ships in macOS — this
+machine carries `/System/Library/Kernels/kernel.release.t8142`, the exact
+25B78 kernel for this SoC, and the whole `System.kext` pseudo-kext tree.
+Only the pseudo-kext *executables* are absent, which is the KDK's actual
+job. The script assembles a synthetic KDK from the system's own files
+inside a shadow root and passes it via `-R`; `/Library/Developer` is
+never touched and no `sudo` is used.
+
+The output is a real `MH_FILESET` arm64e `KER00` collection with the same
+nine segments in the same order as Apple's — including `__DATA_SPTM` at
+**exactly `0x54000`**, identical to Apple's shipping BootKC, because that
+region's shape is fixed by the monitor rather than by the payload.
+
+With `--split-ro-rx-tags --img4-encode`, the IM4P carries all fourteen
+`kc*` tags, and they land exactly on the span partition:
+
+| role | letter | `kc<l>f` | `kc<l>z` |
+|---|---|---|---|
+| `ro` | `r` | `0x0` | `0x294000` |
+| `rs` | `s` | `0x294000` | `0x54000` |
+| `rx` | `x` | `0x2e8000` | `0x9bc000` |
+| `bx` | `b` | `0xca4000` | `0x8000` |
+| `rw` | `w` | `0xcac000` | `0x26c000` |
+| `le` | `l` | `0xf18000` | `0xb0000` |
+
+plus `kclo = 0xfffffe0007004000` — the lowest `vmaddr` — and
+`kcep = 0xfffffe0007ca8000`, the base of `__TEXT_BOOT_EXEC`. The spans
+tile the file with no gaps and no overlap: 16,547,840 bytes.
+
+So `<role>f` = file offset and `<role>z` = size is confirmed, not
+inferred. `kclo`/`kcep` are confirmed a second time, independently of the
+`kmutil configure-boot --raw` help text. And the entry point sitting at
+the base of `__TEXT_BOOT_EXEC` is what that segment is *for*.
+
+`scripts/verify-kc-tags.py` recomputes the spans from the Mach-O load
+commands and diffs them against the emitted tags, so this is re-checked
+against the artifact rather than trusted from the table above.
+
+**Caveat.** The pseudo-kext binaries in the synthetic KDK are stand-ins,
+not real KPI symbol stubs, so `kmutil` can only be driven in
+explicit-only mode (`-x`) — the collection contains the kernel and
+nothing else. That is the shape a minimal BootKC wants, but linking real
+kexts will need genuine stubs. Nothing built this way has been booted.
