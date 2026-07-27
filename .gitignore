@@ -44,3 +44,7 @@ analysis/xnu/
 
 # Build workspace — cloned upstream repos and build outputs
 build/
+__pycache__/
+
+# Extracted Apple firmware payloads (156 MB, redistribution-unclear)
+fw3/
