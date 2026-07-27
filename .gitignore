@@ -48,3 +48,7 @@ __pycache__/
 
 # Extracted Apple firmware payloads (156 MB, redistribution-unclear)
 fw3/
+
+# Live ADT dump: contains ECID, serials, MAC addresses (machine-private)
+analysis/adt/adt-full.txt
+analysis/adt/adt-full.plist

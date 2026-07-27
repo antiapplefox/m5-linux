@@ -1,0 +1,10 @@
++-o memory@0  <class IOService, id 0x100000125, !registered, !matched, active, busy 0, retain 4>
+    {
+      "reg" = <0000000000000000>
+      "IOCompatibilityProperties" = {"IOClass"="IOService","IOName"="memory","compat-dimm-serial-number"=<"0x01234567","0x76543210">,"IOPath"="IODeviceTree:/memory"}
+      "name" = <"memory">
+      "AAPL,phandle" = <21000000>
+      "device_type" = <"memory">
+    }
+    
+

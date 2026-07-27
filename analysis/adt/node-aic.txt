@@ -1,0 +1,37 @@
++-o aic@71000000  <class AppleARMIODevice, id 0x100000398, registered, matched, active, busy 0 (67 ms), retain 12>
+    {
+      "IOInterruptSpecifiers" = (<0000000000000000>)
+      "cap0-offset" = <04000000>
+      "#address-cells" = <00000000>
+      "AAPL,phandle" = <d1000000>
+      "pubstamplo0-offset" = <08100000>
+      "IODeviceMemory" = (({"address"=15049162752,"length"=1884160}))
+      "intmaskclear-stride" = <004a0000>
+      "intmaskset-stride" = <004a0000>
+      "pubstampcfg0inttype-mask" = <03000000>
+      "extintrcfg-stride" = <004a0000>
+      "InterruptControllerName" = "IOInterruptController000000D1"
+      "cap0_max_interrupt_umask" = <ffff0000>
+      "rev-offset" = <00000000>
+      "max_irq_interrupt_umask" = <ffff0000>
+      "name" = <"aic">
+      "pubstampcfg0-offset" = <00100000>
+      "pubstampstride-mask" = <10000000>
+      "IOInterruptControllers" = ("IOPlatformInterruptController")
+      "compatible" = <"aic,3">
+      "#shared-timestamps" = <10000000>
+      "interrupt-controller" = <"master">
+      "#interrupt-cells" = <01000000>
+      "maxnumirq-offset" = <0c000000>
+      "extint-baseaddress" = <00000100>
+      "aicglbcfg-offset" = <14000000>
+      "pubstampdcfg0en-mask" = <00000080>
+      "hwintmon-stride" = <004a0000>
+      "pubstampdhi-offset" = <0c100000>
+      "aic-iack-offset" = <0000040000000000>
+      "device_type" = <"interrupt-controller">
+      "#main-cpus" = <0a000000>
+      "reg" = <000000710100000000c01c0000000000>
+    }
+    
+

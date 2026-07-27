@@ -1,0 +1,23 @@
++-o uart0@95200000  <class AppleARMIODevice, id 0x1000003fb, registered, matched, active, busy 0 (192 ms), retain 9>
+    {
+      "compatible" = <"uart-1,samsung">
+      "clock-ids" = <ad01000004000000>
+      "interrupt-parent" = <d1000000>
+      "interrupts" = <cf040000>
+      "reg" = <00002095010000000040000000000000>
+      "clock-gates" = <7a000000>
+      "AAPL,phandle" = <19010000>
+      "IOInterruptControllers" = ("IOInterruptController000000D1")
+      "device_type" = <"uart">
+      "IOInterruptSpecifiers" = (<cf040000>)
+      "IODeviceMemory" = (({"address"=15655239680,"length"=16384}))
+      "no-flow-control" = <>
+      "function-tx" = <d60000004f4950478b00000002010000>
+      "IOReportLegend" = ({"IOReportGroupName"="Interrupt Statistics (by index)","IOReportChannels"=((5291294645182005248,4295098369,"               First Level Interrupt Handler Count"),(5291294645182005249,4295098369,"              Second Level Interrupt Handler Count"),(5291294645182005250,4295098369,"        First Level Interrupt Handler Time (MATUs)"),(5291294645182005251,4295098369,"   Second Level Interrupt Handler CPU Time (MATUs)"),(5291294645182005252,4295098369,"Second Level Interrupt Handler System Time (MATUs)")),"IOReportChannelInfo"={"IOReportChannelUnit"=0},"IOReportSubGroupName"="uart0 0"})
+      "IOReportLegendPublic" = Yes
+      "uart-version" = <01000000>
+      "boot-console" = <>
+      "name" = <"uart0">
+    }
+    
+

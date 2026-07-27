@@ -1,0 +1,13 @@
++-o cpus  <class IOPlatformDevice, id 0x100000314, registered, matched, active, busy 0 (50 ms), retain 16>
+    {
+      "max_cpus" = <0a000000>
+      "cpu-cluster-count" = <02000000>
+      "p-core-count" = <04000000>
+      "e-core-count" = <06000000>
+      "#address-cells" = <01000000>
+      "#size-cells" = <00000000>
+      "name" = <"cpus">
+      "AAPL,phandle" = <15000000>
+    }
+    
+
