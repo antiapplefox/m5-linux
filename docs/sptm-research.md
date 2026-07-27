@@ -791,7 +791,9 @@ immediately after setting the exception vector base:
 First cut of the m1n1-side entry mechanism for the boot handoff — see
 `m1n1-patches/0004-sptm-add-xnu-shim-boot-handoff.patch`. **This does not yet
 boot Linux**; it encodes what the static RE established and isolates the
-remaining unknowns so each can be tested on hardware.
+remaining unknowns so each can be tested on hardware. As of the domain
+finding it is expected to *fault rather than return* — see open question 2
+below, which is now answered.
 
 What it gets right (from RE):
 - The call is `GENTER` (`0x00201420`), reusing m1n1's existing encoding — not a
@@ -813,10 +815,30 @@ makes the call with the **MMU on**, but m1n1's handoff runs **after**
 Open questions blocking a working shim (need SPTM binary RE or hardware):
 1. **Pre-state SPTM validates** — exact EL/MMU/register state expected on entry
    to `(0x0:0xf)`. Drives the placement vs. `mmu_shutdown()` question.
-2. **Non-XNU boot object** — whether SPTM lets anything but signed XNU proceed
-   past the handoff, or whether there is a passthrough/relaxed mode.
+2. ~~**Non-XNU boot object** — whether SPTM lets anything but signed XNU proceed
+   past the handoff, or whether there is a passthrough/relaxed mode.~~
+   **Answered — and the answer is no.** SPTM's bootstrap registers
+   `dispatch_table[0][0]` with permission mask `0x02` = `1 << 1`, so only a
+   caller in domain 1 (`BootKC-rx`) may make this call at all. The caller's
+   domain is not asserted by the caller; SPTM derives it from which loaded
+   region the code is executing in, and holds it in its own per-CPU context
+   block, unreadable from EL1/EL2. There is no relaxed mode and no runtime
+   check the shim can make on itself. This converts BootKC packaging
+   (`docs/bootkc-packaging.md`) from a likely requirement into a hard
+   precondition: unpackaged, the GENTER takes
+   `VIOLATION_ILLEGAL_DISPATCH_PERMISSION` (or `_DOMAIN`) rather than
+   returning. See `docs/dispatch.md` and README finding 13.
 3. **Additional required calls** — whether `gen3dart` init / `retype` / others
    must run before a Linux handoff is accepted, or if `(0x0:0xf)` suffices.
+   Still open, and *not* settleable statically: the dispatch and transition
+   tables live in `__LATE_CONST`, which is zero on disk.
+
+Also superseded: the draft originally packed call numbers as
+`(subsys << 32) | idx`, modelling bits 32..63 as one field. The verified
+encoding has `table_id` in bits 32..35, a must-be-zero nibble at 36..39, and
+the **target domain** in bits 48..55. `SPTM_CALL()` has been removed rather
+than aliased, since any value it produced with `subsys > 0xf` is now
+malformed. Use `SPTM_PACK()` / `SPTM_PACK_FULL()`.
 
 ---
 

@@ -1,0 +1,7 @@
+domain,region,note
+0,SPTM-rx,SPTM itself
+1,BootKC-rx,boot kernel collection -- XNU's slot
+2,TXM-rx,Trusted Execution Monitor
+3,,special-cased; no text region
+4,SPTM-rx,second SPTM region
+5,,poison written on fault paths

@@ -20,6 +20,7 @@
 #ifndef __ASM_SPTM_H
 #define __ASM_SPTM_H
 
+#include <linux/build_bug.h>
 #include <linux/types.h>
 
 struct mm_struct;
@@ -27,13 +28,123 @@ struct mm_struct;
 #ifdef CONFIG_ARM64_APPLE_SPTM
 
 /*
- * Pack an SPTM call number: subsys in upper 32 bits, idx in lower 32.
- * This is the value SPTM reads from x16 at the GENTER entry.
+ * Pack an SPTM call number. This is the value SPTM reads from x16 at the
+ * GENTER entry. dispatch_table_lookup() (25F71 t8142) decodes and validates
+ * it as:
+ *
+ *   bits  0..31  call index
+ *   bits 32..35  table_id       (< 16;  ubfx x13, x8, #32, #4)
+ *   bits 36..39  MUST BE ZERO   (tst x8, #0xf000000000 / b.ne panic)
+ *   bits 40..47  not yet characterised
+ *   bits 48..55  TARGET DOMAIN  (<= 4; ubfx x11, x8, #48, #8)
+ *
+ * and then indexes dispatch_table[target_domain][table_id].
+ *
+ * Bits 48..55 name the callee domain: sptm_register_dispatch_table() indexes
+ * the same table by the *registering* domain, using identical arithmetic.
+ * SPTM's domain numbering was recovered from the const char * array at vm
+ * 0xfffffff02701d290, which sptm_register_dispatch_table() indexes by caller
+ * domain (bounded "cmp w22, #5; b.hs -> Caller domain exceeds array
+ * dimensions"):
+ *
+ *   0  SPTM-rx     SPTM itself
+ *   1  BootKC-rx   the boot kernel collection -- XNU, and therefore Linux
+ *   2  TXM-rx      Trusted Execution Monitor
+ *   3  ""          special-cased, no text region
+ *   4  SPTM-rx     second SPTM region
+ *
+ * Linux occupies XNU's slot, so it runs as domain 1 and calls SPTM by
+ * targeting domain 0 -- bits 48..55 = 0. SPTM registered its table_id 0 at
+ * bootstrap with permissions 0x02 == 1 << 1, i.e. callable from domain 1 and
+ * nothing else, which confirms both halves. See docs/dispatch.md.
  */
-#define SPTM_PACK(subsys, idx) (((u64)(subsys) << 32) | (u32)(idx))
+#define SPTM_TABLE_ID_MAX	16	/* bits 32..35, < 16 */
+#define SPTM_DOMAIN_MAX		5	/* bits 48..55, <= 4 */
+
+#define SPTM_DOMAIN_SPTM	0	/* SPTM-rx   */
+#define SPTM_DOMAIN_BOOTKC	1	/* BootKC-rx -- XNU's slot; Linux runs here */
+#define SPTM_DOMAIN_TXM		2	/* TXM-rx    */
+#define SPTM_DOMAIN_UNNAMED	3	/* no text region; special-cased */
+#define SPTM_DOMAIN_SPTM_ALT	4	/* second SPTM-rx region */
+#define SPTM_DOMAIN_NONE	5	/* poison, written on fault paths */
+
+/* The domain Linux itself executes as. */
+#define SPTM_DOMAIN_SELF	SPTM_DOMAIN_BOOTKC
+
+#define SPTM_PACK_FULL(target, table_id, idx)				\
+	(BUILD_BUG_ON_ZERO((target) >= SPTM_DOMAIN_MAX) +		\
+	 BUILD_BUG_ON_ZERO((table_id) >= SPTM_TABLE_ID_MAX) +		\
+	 BUILD_BUG_ON_ZERO((u64)(idx) > 0xffffffffULL) +		\
+	 (((u64)(target) << 48) | ((u64)(table_id) << 32) | (u32)(idx)))
+
+/* Calls into SPTM proper. Use SPTM_PACK_FULL() to target TXM. */
+#define SPTM_PACK(table_id, idx)					\
+	SPTM_PACK_FULL(SPTM_DOMAIN_SPTM, table_id, idx)
 
 /* Boot-time handoff event (parameterless from caller side). */
 #define SPTM_BOOT_HANDOFF SPTM_PACK(0x0, 0xf)
+
+/*
+ * SPTM domain state machine (dispatch_state_machine, dispatch.c).
+ *
+ * Recovered from the name table at vm 0xfffffff02701a640 by the same
+ * index-is-the-value method used for frame types. Unlike frame types, these
+ * are identical across all 11 SPTM-bearing SoCs *and* unchanged between
+ * macOS 26.2 (25C56) and 26.5 (25F71), so they are comparatively safe to
+ * hardcode. Still not a promised ABI.
+ *
+ * These are informational: Linux does not drive the state machine directly,
+ * it is moved through it as a side effect of GENTER/exception entry. They
+ * are here so panic decoding and the shim's boot sequencing can name states.
+ *
+ * Note there is no generic "guest OS" state — the only OS-kernel state is
+ * SPTM_STATE_XNU. See docs/dispatch.md.
+ */
+enum sptm_domain_state {
+	SPTM_STATE_SPTM_BOOTSTRAP		= 0,
+	SPTM_STATE_SK_BOOTSTRAP			= 1,
+	SPTM_STATE_TXM_BOOTSTRAP		= 2,
+	SPTM_STATE_SPTM_CALLED_BY_TXM_BOOTSTRAP	= 3,
+	SPTM_STATE_SPTM_CALLED_BY_SK_BOOTSTRAP	= 4,
+	SPTM_STATE_XNU				= 5,
+	SPTM_STATE_XNU_GUEST			= 6,
+	SPTM_STATE_XNU_HIB			= 7,
+	SPTM_STATE_TXM_CALLED_BY_XNU		= 8,
+	SPTM_STATE_TXM_SAVE_CONTEXT		= 9,
+	SPTM_STATE_TXM_CALLED_BY_SPTM		= 10,
+	SPTM_STATE_SPTM_CALLED_BY_XNU		= 11,
+	SPTM_STATE_SPTM_CALLED_BY_XNU_HIB	= 12,
+	SPTM_STATE_XNU_HANDLE_SPTM_EXCEPTION	= 13,
+	SPTM_STATE_SPTM_CALLED_BY_TXM		= 14,
+	SPTM_STATE_SPTM_CALLED_BY_SK		= 15,
+	SPTM_STATE_SK_CALLED_BY_XNU		= 16,
+	SPTM_STATE_SK_CALLED_BY_SPTM_HIB	= 17,
+	SPTM_STATE_SK_EXCEPTION			= 18,
+	SPTM_STATE_XNU_PANIC			= 19,
+	SPTM_STATE_PANIC_SPTM_CALLED_BY_XNU	= 20,
+	SPTM_STATE_DISPATCH_PANIC_SPIN		= 21,
+	SPTM_STATE_SPTM_REENTERED_BY_XNU	= 22,
+};
+#define SPTM_DOMAIN_STATE_COUNT 23
+
+enum sptm_domain_event {
+	SPTM_EVENT_BOOTSTRAP_TXM	= 0,
+	SPTM_EVENT_BOOTSTRAP_SK		= 1,
+	SPTM_EVENT_CALL_SPTM		= 2,
+	SPTM_EVENT_CALL_TXM		= 3,
+	SPTM_EVENT_CALL_SK		= 4,
+	SPTM_EVENT_RETURN		= 5,
+	SPTM_EVENT_EXCEPTION		= 6,
+	SPTM_EVENT_CONTEXT_SAVED	= 7,
+	SPTM_EVENT_RESUME_SPTM		= 8,
+	SPTM_EVENT_PANIC		= 9,
+	SPTM_EVENT_RESUME_TO_PANIC_CALL	= 10,
+	SPTM_EVENT_PANIC_SPIN		= 11,
+	SPTM_EVENT_ENTER_GUEST		= 12,
+	SPTM_EVENT_EXIT_GUEST		= 13,
+	SPTM_EVENT_CALL_SPTM_HIB	= 14,
+};
+#define SPTM_DOMAIN_EVENT_COUNT 15
 
 /*
  * Subsys-0 calls — labels recovered from XNU caller-function names.
@@ -101,55 +212,177 @@ struct mm_struct;
  * type, and only certain transitions are allowed (via sptm_retype).
  *
  * Linux uses the XNU_* set since it runs as caller_domain = XNU.
+ *
+ * ===================================================================
+ *  WARNING: THESE NUMERIC IDs ARE FIRMWARE-VERSION-SPECIFIC.
+ * ===================================================================
+ *
+ * The values below are pinned to macOS 26.1 / build 25B78. They are NOT
+ * an ABI. Apple inserts new frame types *in the middle* of the table
+ * between releases, which shifts every subsequent ID:
+ *
+ *   frame type            26.1/26.2      26.5 (25F71)
+ *   XNU_USER_TPRO              --             17     (inserted)
+ *   XNU_PAGE_TABLE             19             20     (+1)
+ *   XNU_COPROCESSOR_RO_IO      --             28     (inserted)
+ *   XNU_COMMPAGE_RW            27             29     (+2)
+ *   SK_IO                      63             65     (+2)
+ *
+ * The table grew 64 -> 66 entries and **47 of the 64 shared IDs changed
+ * meaning**. Because a stale ID is still a *valid* ID, SPTM will not
+ * reject it — it will silently retype the page to the wrong type. There
+ * is no error path to catch this. Treat a mismatched firmware as a
+ * memory-safety bug, not a compatibility warning.
+ *
+ * The drift is not per-point-release. Builds 25B78 (26.1) and 25C56
+ * (26.2) are byte-identical in this table; the renumbering happened
+ * somewhere between 26.2 and 26.5. So "check the build" cannot be
+ * shortened to "check the version number is close enough".
+ *
+ * WHY 25B78 AND NOT THE NEWEST: the pin tracks the firmware of the
+ * machine actually being brought up, not the newest release. The M5
+ * target (Mac17,2 / j704ap) runs 26.1, so 25B78 is what its resident
+ * SPTM enforces. Re-pin with:
+ *
+ *   scripts/gen-frame-types.py --build <build>     # rewrites this enum
+ *   scripts/check-frame-types.py                   # asserts agreement
+ *
+ * Do NOT hand-edit the enum below — it is generated, and renumbering
+ * 60+ entries by hand is exactly the error this warning is about.
+ *
+ * Consequence for the port: do not hardcode these at build time for a
+ * kernel that may boot against a different firmware. Resolve by *name*
+ * against the running SPTM's type_id_to_string table. The values here
+ * are a pinned default so the scaffold can build and so a single-build
+ * bring-up has something concrete to run against.
+ *
+ * Recover the mapping for any firmware with:
+ *   analysis/sptm/extract-frame-types.py sptm.<chip>.release.payload
+ * Checked-in mappings: analysis/sptm/frame-types-25B78.csv (64 entries,
+ * 26.1), frame-types-25C56.csv (64, 26.2), frame-types-25F71.csv (66,
+ * 26.5).
+ *
+ * Provenance: recovered from the `const char *` array that SPTM's
+ * type_id_to_string() indexes, in __DATA_CONST,__const (t8142 25B78:
+ * vm 0xfffffff027019568). Array index == numeric ID. Verified identical
+ * across all 8 SPTM-bearing SoCs in 25B78 and all 11 in 25F71, so the
+ * mapping is SoC-independent but release-dependent. The 66-entry count
+ * on 25F71 corroborates the independently-observed `< 0x42` bound in the
+ * sptm_retype handler.
  */
+#define SPTM_FRAME_TYPES_BUILD "25B78"	/* macOS 26.1 */
+#define SPTM_FRAME_TYPE_COUNT  64	/* valid IDs are 0 .. COUNT-1 */
+
 enum sptm_frame_type {
-	SPTM_FRAME_XNU_DEFAULT          = 0,  /* generic RW page */
-	SPTM_FRAME_XNU_RO               = 1,  /* read-only data */
-	SPTM_FRAME_XNU_ROZONE           = 2,  /* read-only zone */
-	SPTM_FRAME_XNU_RO_DBG_RW        = 3,  /* RO normally, RW in debug */
-	SPTM_FRAME_XNU_KERNEL_RESTRICTED = 4,
-	SPTM_FRAME_XNU_PAGE_TABLE       = 5,  /* general PT page */
-	SPTM_FRAME_XNU_PAGE_TABLE_SHARED = 6,
-	SPTM_FRAME_XNU_PAGE_TABLE_COMMPAGE = 7,
-	SPTM_FRAME_XNU_PAGE_TABLE_ROZONE = 8,
-	SPTM_FRAME_XNU_STAGE2_PAGE_TABLE = 9,  /* KVM stage-2 PT */
-	SPTM_FRAME_XNU_STAGE2_ROOT_TABLE = 10,
-	SPTM_FRAME_XNU_SHARED_ROOT_TABLE = 11,
-	SPTM_FRAME_XNU_USER_ROOT_TABLE  = 12,
-	SPTM_FRAME_XNU_SUBPAGE_USER_ROOT_TABLES = 13,
-	SPTM_FRAME_XNU_USER_EXEC        = 14,
-	SPTM_FRAME_XNU_USER_JIT         = 15,
-	SPTM_FRAME_XNU_USER_DEBUG       = 16,
-	SPTM_FRAME_XNU_USER_TPRO        = 17,
-	SPTM_FRAME_XNU_IO               = 18,
-	SPTM_FRAME_XNU_IOMMU            = 19,
-	SPTM_FRAME_XNU_PROTECTED_IO     = 20,
-	SPTM_FRAME_XNU_RESTRICTED_IO    = 21,
-	SPTM_FRAME_XNU_COMMPAGE_RO      = 22,
-	SPTM_FRAME_XNU_COMMPAGE_RW      = 23,
-	SPTM_FRAME_XNU_COMMPAGE_RX      = 24,
-	SPTM_FRAME_XNU_TAG_STORAGE      = 25,
-	SPTM_FRAME_XNU_COPROCESSOR_RO_IO = 26,
-	/* The exact numeric values here are TODO from hardware-side observation;
-	 * SPTM's binary uses these names but the enum values aren't directly
-	 * exposed. Implementer must extract them from XNU's pmap_arm.c. */
+	/* SPTM's own frames (0-10) -- not directly usable by
+	 * Linux, listed so IDs stay aligned with the firmware. */
+	SPTM_FRAME_SPTM_UNTYPED                 = 0,
+	SPTM_FRAME_SPTM_UNUSED                  = 1,
+	SPTM_FRAME_SPTM_DEFAULT                 = 2,
+	SPTM_FRAME_SPTM_RO                      = 3,
+	SPTM_FRAME_SPTM_CODE                    = 4,
+	SPTM_FRAME_SPTM_TXM_CODE                = 5,
+	SPTM_FRAME_SPTM_XNU_CODE                = 6,
+	SPTM_FRAME_SPTM_XNU_CODE_DBG_RW         = 7,
+	SPTM_FRAME_SPTM_KERNEL_ROOT_TABLE       = 8,
+	SPTM_FRAME_SPTM_PAGE_TABLE              = 9,
+	SPTM_FRAME_SPTM_IOMMU_BOOTSTRAP         = 10,
+
+	/* XNU domain (11-38) -- the set Linux operates in. */
+	SPTM_FRAME_XNU_DEFAULT                  = 11,	/* generic RW page */
+	SPTM_FRAME_XNU_RO                       = 12,	/* read-only data */
+	SPTM_FRAME_XNU_RO_DBG_RW                = 13,	/* RO normally, RW in debug */
+	SPTM_FRAME_XNU_USER_EXEC                = 14,
+	SPTM_FRAME_XNU_USER_DEBUG               = 15,
+	SPTM_FRAME_XNU_USER_JIT                 = 16,
+	SPTM_FRAME_XNU_USER_ROOT_TABLE          = 17,
+	SPTM_FRAME_XNU_SHARED_ROOT_TABLE        = 18,
+	SPTM_FRAME_XNU_PAGE_TABLE               = 19,	/* general PT page */
+	SPTM_FRAME_XNU_PAGE_TABLE_SHARED        = 20,
+	SPTM_FRAME_XNU_PAGE_TABLE_ROZONE        = 21,
+	SPTM_FRAME_XNU_PAGE_TABLE_COMMPAGE      = 22,
+	SPTM_FRAME_XNU_IOMMU                    = 23,
+	SPTM_FRAME_XNU_ROZONE                   = 24,	/* read-only zone */
+	SPTM_FRAME_XNU_IO                       = 25,
+	SPTM_FRAME_XNU_PROTECTED_IO             = 26,
+	SPTM_FRAME_XNU_COMMPAGE_RW              = 27,
+	SPTM_FRAME_XNU_COMMPAGE_RO              = 28,
+	SPTM_FRAME_XNU_COMMPAGE_RX              = 29,
+	SPTM_FRAME_XNU_TAG_STORAGE              = 30,
+	SPTM_FRAME_XNU_STAGE2_ROOT_TABLE        = 31,
+	SPTM_FRAME_XNU_STAGE2_PAGE_TABLE        = 32,	/* KVM stage-2 PT */
+	SPTM_FRAME_XNU_KERNEL_RESTRICTED        = 33,
+	SPTM_FRAME_XNU_CPUTRACE_PA_BUFFER       = 34,
+	SPTM_FRAME_XNU_CPUTRACE_VA_BUFFER       = 35,
+	SPTM_FRAME_XNU_RESTRICTED_IO            = 36,
+	SPTM_FRAME_XNU_RESTRICTED_IO_TELEMETRY  = 37,
+	SPTM_FRAME_XNU_SUBPAGE_USER_ROOT_TABLES = 38,
+
+	/* TXM domain (39-59) -- trusted execution monitor's own. */
+	SPTM_FRAME_TXM_DEFAULT                  = 39,
+	SPTM_FRAME_TXM_RO                       = 40,
+	SPTM_FRAME_TXM_RW                       = 41,
+	SPTM_FRAME_TXM_CPU_STACK                = 42,
+	SPTM_FRAME_TXM_THREAD_STACK             = 43,
+	SPTM_FRAME_TXM_ADDRESS_SPACE_TABLE      = 44,
+	SPTM_FRAME_TXM_MALLOC_PAGE              = 45,
+	SPTM_FRAME_TXM_FREE_LIST                = 46,
+	SPTM_FRAME_TXM_SLAB_TRUST_CACHE         = 47,
+	SPTM_FRAME_TXM_SLAB_PROFILE             = 48,
+	SPTM_FRAME_TXM_SLAB_CODE_SIGNATURE      = 49,
+	SPTM_FRAME_TXM_SLAB_CODE_REGION         = 50,
+	SPTM_FRAME_TXM_SLAB_ADDRESS_SPACE       = 51,
+	SPTM_FRAME_TXM_BUCKET_1024              = 52,
+	SPTM_FRAME_TXM_BUCKET_2048              = 53,
+	SPTM_FRAME_TXM_BUCKET_4096              = 54,
+	SPTM_FRAME_TXM_BUCKET_8192              = 55,
+	SPTM_FRAME_TXM_BULK_DATA                = 56,
+	SPTM_FRAME_TXM_BULK_DATA_READ_ONLY      = 57,
+	SPTM_FRAME_TXM_LOG                      = 58,
+	SPTM_FRAME_TXM_SEP_SECURE_CHANNEL       = 59,
+
+	/* SK domain (60-63). */
+	SPTM_FRAME_SK_DEFAULT                   = 60,
+	SPTM_FRAME_SK_SHARED_RO                 = 61,
+	SPTM_FRAME_SK_SHARED_RW                 = 62,
+	SPTM_FRAME_SK_IO                        = 63,
 };
 
 /*
- * SPTM exec modes (the "caller_domain" enumeration). Linux uses
- * SPTM_EXEC_XNU_DEFAULT for kernel-mode execution.
+ * Still unresolved: which frame type backs a per-mm UAT state object.
+ * There is no XNU_UAT_STATE entry in the table above — the earlier
+ * scaffold assumed one existed. The state-object sanitizer requires the
+ * page to be in SPTM's registered state-object list, which is a separate
+ * mechanism from the frame-type taxonomy. See sptm_uat_init_state().
  */
-enum sptm_exec_mode {
-	SPTM_EXEC_SPTM_DEFAULT = 0,
-	SPTM_EXEC_TXM_DEFAULT  = 1,
-	SPTM_EXEC_XNU_DEFAULT  = 2,
-	SPTM_EXEC_XNU_ROZONE_RW = 3,
-	SPTM_EXEC_XNU_USER_DEFAULT = 4,
-	SPTM_EXEC_XNU_USER_JIT_RW = 5,
-	SPTM_EXEC_XNU_USER_TPRO_RW = 6,
-	/* TODO(hardware): exact numeric values; SPTM's binary names them
-	 * but the enum values must be observed from XNU side. */
-};
+
+/*
+ * RETRACTED: enum sptm_exec_mode.
+ *
+ * An earlier revision of this header defined a 7-value `enum
+ * sptm_exec_mode` (SPTM_EXEC_SPTM_DEFAULT .. SPTM_EXEC_XNU_USER_TPRO_RW)
+ * and claimed the names came from the SPTM binary. They did not. The
+ * binary was re-searched at 25B78 for `exec_mode`, `EXEC_XNU`, and
+ * `_TPRO`; the only hit is a panic format string,
+ *
+ *   "[SPTM Dispatch] Found illegal dispatch entry point. caller_domain:
+ *    %d, entry_point: %#llx, dispatch_target: %#llx"
+ *
+ * where caller_domain is printed as a bare %d with no name table beside
+ * it. There is no exec-mode enumeration in SPTM. The retracted names
+ * were synthesized from frame-type names, which is how the list came to
+ * contain XNU_USER_TPRO -- a type that does not exist in 25B78 at all.
+ *
+ * What caller_domain actually is: the loaded-region domain, 0..5, the
+ * same value the SPTM_DOMAIN_* macros near the top of this file encode
+ * and that analysis/sptm/domains-<build>.csv records. Linux, if it is
+ * ever packaged into the BootKC slot, is SPTM_DOMAIN_BOOTKC (1) -- not
+ * a separate "XNU exec mode". Use SPTM_DOMAIN_SELF.
+ *
+ * There may still be a per-mapping execute-permission enumeration on the
+ * XNU side, but nothing observed so far evidences one, and inventing it
+ * a second time helps no-one.
+ */
 
 /*
  * Raw SPTM call. Issues GENTER with the packed call number in x16 and up
