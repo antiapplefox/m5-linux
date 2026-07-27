@@ -621,6 +621,43 @@ reading it.**
     Security with `coih: absent` throughout, confirmed in the same
     `bputil -e`.
 
+26. **A raw 4-byte probe installs, but `b .` does not give the clean
+    hang case. It re-enters the early boot path.** Measured 2026-07-27
+    on the target machine by installing `probe-spin.bin` from
+    [`scripts/build-probe.py`](scripts/build-probe.py) via
+    `kmutil configure-boot --raw`, with both `--lowest-virtual-address`
+    and `--entry-point` set to `0xfffffe0007004000`.
+
+    The probe is deliberately minimal: one instruction, `14000000`
+    (`b .`). It touches no memory, assumes nothing about registers, and
+    cannot fault on its own. The hoped-for success case was therefore a
+    silent black-screen hang, which would have meant our bytes had the
+    PC and were executing.
+
+    That is **not** what happened. User-observed behaviour was:
+
+    | signal | result |
+    |---|---|
+    | visible boot | black screen -> Apple logo after ~3 s -> black -> repeat |
+    | `panicmedic-telemetry` | byte 1 rose `0x01 -> 0x05` across the run |
+    | boot breadcrumbs | repeated `lpol` / `ibot` sequence, no userspace |
+    | DiagnosticReports | no panic artifact recovered |
+
+    The exact breadcrumbs are recorded in
+    [`analysis/boot-reports/probe-spin-outcome.txt`](analysis/boot-reports/probe-spin-outcome.txt).
+    The important part is the ambiguity: this is **not** a normal macOS
+    boot, but it is also **not** the clean "our code is spinning" case.
+    Either the object is being refused before handoff and the platform
+    is retrying, or control reaches us and some later watchdog or policy
+    path resets the machine before a panic is persisted.
+
+    So `spin` answered one question and sharpened the next one. Raw
+    objects are at least accepted far enough to perturb the boot path,
+    but `b .` is not a sufficient discriminator. The next probe is
+    therefore `probe-brk.bin`: if `brk #0` behaves differently from
+    `spin`, our bytes got control; if it behaves identically, the reset
+    is happening before first instruction retirement.
+
 ## Relationship to upstream m1n1
 
 Upstream has landed most of what patches 0001–0003 originally carried.

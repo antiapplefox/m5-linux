@@ -62,6 +62,31 @@ and cannot fault. If the machine sits there until you hold the power
 button, that is a positive result: an arbitrary object of ours got
 control.
 
+What the first run on this machine actually did is narrower and more
+annoying than the table suggests. `probe-spin.bin` did **not** boot
+macOS normally, but it also did **not** settle into a clean black-screen
+hang. The observed path was:
+
+| signal | result |
+|---|---|
+| visible boot | black screen -> Apple logo after ~3 s -> black -> repeat |
+| `panicmedic-telemetry` | byte 1 rose `0x01 -> 0x05` |
+| boot breadcrumbs | repeated `lpol` / `ibot` loop |
+| DiagnosticReports | no panic artifact recovered |
+
+That result lives in
+[`analysis/boot-reports/probe-spin-outcome.txt`](../analysis/boot-reports/probe-spin-outcome.txt).
+Interpretation: the raw object perturbs the boot path, but `spin` does
+not distinguish "our code executed and later got reset" from "the object
+was refused before first instruction retirement and the platform retried".
+
+This is why `scripts/build-probe.py` carries a `brk` probe as the next
+step. `brk #0` should fault immediately if our bytes get the PC at all:
+
+- `brk` behaves differently from `spin` -> control reached our object
+- `brk` behaves the same way as `spin` -> the reset path is earlier than
+  our first retired instruction
+
 ### 3. The framebuffer (not yet recovered)
 
 iBoot draws the boot logo, so a framebuffer exists and is live before any
