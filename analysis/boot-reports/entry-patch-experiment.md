@@ -41,6 +41,19 @@ All three outputs pass every `check-bootkc.py` invariant.
 4. (optional) `sh m5.sh install entry-spin` for the hang signal.
 5. `sh m5.sh install ref` to restore Apple's reference KC when done.
 
+## Results
+
+**entry-nop — 2026-07-27: reached macOS.** Install confirmed (`coih`
+`48FEA9EC…` → `323B8DAE…`, the entry-nop KC's hash), no panic artifact, and
+booting SPTMTest brought up macOS normally. The control holds: patching the
+entry instruction and reinstalling does **not** break the boot, so
+`brk`/`spin` differences are the instruction, not the pipeline. It also shows
+replacing Apple's `bti c` landing pad with a plain `nop` raised no
+Branch-Target fault at this stage — so a later `brk` fault is the `brk`, not
+BTI enforcement.
+
+**entry-brk — pending.**
+
 ## Reading
 
 - **entry-nop boots + entry-brk panics** → decisive. A valid BootKC executes
