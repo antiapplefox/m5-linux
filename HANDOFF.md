@@ -396,9 +396,14 @@ by itself (finding 19) — expected, not a mistake.
    own artifact.
 2. **Real KPI symbol stubs**, so `kmutil` will link actual kexts — §4.3
    live caveat. Not needed for a minimal BootKC.
-3. **AIC3 reverse engineering.** Started only.
-   `com.apple.driver.AppleInterruptControllerV3` located in the
-   kernelcache; register layout not yet extracted. Critical path.
+3. **AIC3: recover the IACK protocol.** The register map is DONE --
+   `docs/aic3.md`, doubly sourced from Apple's unstripped driver and
+   this board's own ADT, and the two agree. What remains is the
+   read-acknowledge sequence at `AIC_IACK` (`0x40000`) and the encoding
+   of what it returns, plus `SoftwareInterruptTrigger`'s IPI registers.
+   `handleInterrupt` is present and unstripped in the extracted kext --
+   disassemble it. Still critical path, but a much smaller job than the
+   whole controller.
 4. **`scripts/check-doc-tables.py`** — verify doc tables against the
    artifact by hash on every run, so §3.3's failure mode cannot recur.
    Cheap, and it would have caught today's bug.

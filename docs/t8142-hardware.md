@@ -85,12 +85,19 @@ writing it.
 
 **This is a driver gap.** Linux's `irq-apple-aic` binds `apple,aic` and
 `apple,aic2`. There is no `aic3` support upstream, and the register layout is
-not documented anywhere public. AIC2 was itself a substantial rework of AIC1,
-so a third revision should be assumed to be a real reverse-engineering job
-rather than a compatible-string addition.
+not documented anywhere public.
 
 Nothing boots without an interrupt controller, so this sits directly on the
 critical path — it is not deferrable the way a GPU or display driver is.
+
+**The register map is now recovered — see [`aic3.md`](aic3.md).** This
+document originally guessed that a third AIC revision would have to be
+reversed from scratch. It doesn't: Apple ships
+`com.apple.driver.AppleInterruptControllerV3` unstripped (544 symbols,
+including the seven `getAIC*Offset` methods), and this board's own ADT node
+names every register offset and stride. The two sources agree, so the map is
+doubly sourced rather than inferred. What remains genuinely unknown is the
+IACK protocol and the IPI registers.
 
 ## CPU topology
 
