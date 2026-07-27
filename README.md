@@ -30,8 +30,10 @@ what that shim has to do, from static analysis of Apple's firmware.
 
 ## The headline findings
 
-All from the 25F71 (macOS 26.5) Universal Mac IPSW, statically — no
-hardware runs were performed.
+Mostly from the 25F71 (macOS 26.5) Universal Mac IPSW, statically — no
+hardware runs were performed. Findings 18–23 come from the target
+machine's own 25B78 firmware and its live device tree instead; each says
+which.
 
 1. **SPTM is extractable.** `Firmware/sptm.<chip>.release.im4p` is
    **LZFSE-compressed and NOT encrypted** — decompresses to a clean ARM64e
@@ -440,6 +442,55 @@ hardware runs were performed.
     explicit-only collections — the kernel and nothing else. That is the
     shape we want for a minimal BootKC, but linking actual kexts will
     need genuine stubs. Nothing here has been booted.
+
+23. **AIC3 is not a from-scratch reverse-engineering job. The whole
+    critical path is recoverable from shipped symbols.** `docs/aic3.md`
+    now carries the register map, the field layouts, the interrupt
+    acknowledge protocol, the masking semantics and the IPI registers for
+    the t8142 interrupt controller — the one block on the bring-up
+    critical path with no upstream Linux support and no public
+    documentation.
+
+    Two independent sources, which agree: Apple's
+    `com.apple.driver.AppleInterruptControllerV3`, which ships
+    **unstripped — 544 symbols, panic format strings intact** — and this
+    board's own ADT node, which names every offset and stride.
+
+    The controller sits at `0x3_8100_0000` for `0x1cc000` bytes. Beyond
+    the globals, each die owns a `0x4a00`-byte block: a 4096-entry `u32`
+    config array followed by five 4096-bit bitmaps — `SW_SET`, `SW_CLR`,
+    `MASK_SET`, `MASK_CLR`, `HW_STATE`. Those are the same five registers
+    AIC1 and AIC2 have, in the same order. AIC3 keeps the register model
+    and puts it behind a per-die stride.
+
+    `AIC_IACK` at `0x40000` is read-to-acknowledge, with no separate EOI
+    write, and the word it returns packs the IRQ in bits `0..11`, the
+    vector type in `16..18` (`1` = hardware interrupt, `0` = drained) and
+    the die in `24..26`. `handleInterrupt` loops on it until the type
+    field reads zero. Masking is write-1-to-act — `enableVector` writes a
+    bare `1 << bit`, never a read-modify-write, so a driver that tries to
+    preserve neighbouring bits is wrong.
+
+    Three independent numbers agree on 4096 interrupts per die: the die
+    stride minus the bitmaps, the bitmap width, and the IACK IRQ field.
+    That is the check that makes this a measurement rather than a
+    reading of one function.
+
+    The generalisable part is the method. `docs/t8142-hardware.md`
+    originally called AIC3 "a real reverse-engineering job rather than a
+    compatible-string addition", and `docs/aic3.md` in turn called the
+    IACK protocol "the single most important remaining piece". Both
+    estimates were wrong the same way: Apple ships the driver with its
+    symbols and its panic format strings, and the format strings name the
+    fields while their arguments show the bit extractions. Before
+    budgeting an Apple block as a hard RE job, run `llvm-nm` and
+    `strings` on it.
+
+    Untested against hardware, like everything else here. One claim in
+    that document is an inference from absence rather than a reading —
+    that this AIC reports `AIC_REV & 0xff < 0x0b`, deduced because the
+    driver would otherwise demand an `aic-numdies` property the ADT does
+    not carry and would panic at boot. It is flagged as such in place.
 
 ## Relationship to upstream m1n1
 

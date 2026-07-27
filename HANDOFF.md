@@ -105,6 +105,10 @@ Weighted completion: **~4%.**
 That number is honest and the user has seen it. The research phase is
 going well; nothing of ours has executed on the machine yet.
 
+Resist the urge to move the driver row up because AIC3 is now documented
+(§4.4). A recovered register map is not a driver, and the column measures
+code that runs. The right time to move it is when an interrupt is taken.
+
 ---
 
 ## 2. Why M5 is not "Asahi but newer"
@@ -245,11 +249,13 @@ Written up in `docs/t8142-hardware.md`. Two findings change planning:
   `0x8_0000_0000`. Anything assuming a 32/36-bit physical window is
   wrong here.
 - **`aic@71000000` has `compatible = "aic,3"`.** Linux's
-  `irq-apple-aic` binds `apple,aic` and `apple,aic2` only. There is no
-  AIC3 support upstream and no public register documentation. AIC2 was
-  itself a substantial rework of AIC1, so assume a real RE job. **This
-  is on the critical path** — nothing boots without an interrupt
-  controller. It is not deferrable the way GPU/display is.
+  `irq-apple-aic` binds `apple,aic` and `apple,aic2` only, so there is
+  no AIC3 support upstream. This is on the critical path — nothing boots
+  without an interrupt controller. **The register map, the IACK
+  protocol, the mask semantics and the IPI registers are now all
+  recovered**; see `docs/aic3.md` and §4.4. What is left (affinity, the
+  per-IRQ config word, timestamping) is not needed to take an interrupt
+  on a single core.
 
 Good news: UART0 is `uart-1,samsung` at `0x3_A520_0000`, IRQ `0x4cf`,
 flagged `boot-console`. Same core Apple has shipped since M1 — m1n1 and
@@ -297,6 +303,40 @@ found`. If you need real kexts linked, that is the thread to pull:
 generate genuine KPI stubs from the kernel's export lists, or lift them
 from the beta KDK. For a *minimal* BootKC — which is the target — the
 current capability is already the right shape.
+
+### 4.4 AIC3 is essentially solved (`docs/aic3.md`)
+
+The interrupt controller was the scariest item on the driver list. It
+took an afternoon, because Apple ships
+`com.apple.driver.AppleInterruptControllerV3` **unstripped — 544 symbols
+with panic format strings intact** — and this board's ADT node names
+every register offset. Extract it with:
+
+    ipsw kernel extract <kernelcache> com.apple.driver.AppleInterruptControllerV3
+
+What is known now: base `0x3_8100_0000`, length `0x1cc000`; the globals
+(`REV`/`CAP0`/`MAXNUMIRQ`/`GLBCFG`/`IACK`) with their bitfields; a
+per-die block of stride `0x4a00` holding a 4096-entry config array and
+five 4096-bit bitmaps (`SW_SET`, `SW_CLR`, `MASK_SET`, `MASK_CLR`,
+`HW_STATE`) — the same five AIC1 and AIC2 have, in the same order.
+
+The IACK word decodes as IRQ in bits `0..11`, vector type in `16..18`
+(`1` = hardware interrupt, `0` = drained), die in `24..26`. The read
+*is* the acknowledge; there is no EOI write. `handleInterrupt` loops
+until the type field reads zero.
+
+Masking is write-1-to-act: `enableVector` writes a bare `1 << bit` to
+`MASK_CLR`, never a read-modify-write. IPIs go through `SW_SET` /
+`SW_CLR` at `+0x4000` / `+0x4200` in the die block — these have no ADT
+property and no accessor method, which is why a first pass over the
+`getAIC*Offset` functions misses them entirely. They are hardcoded in
+`SoftwareInterruptTrigger`.
+
+**Method that generalises:** for any Apple driver, check `llvm-nm` for
+symbols and `strings` for panic format strings before assuming a hard RE
+job. The format strings name the fields and the arguments show you the
+bit extractions. Two of this project's pessimistic estimates have now
+been wrong the same way.
 
 ### 4.3b Historical: what was tried before that worked
 
@@ -396,14 +436,12 @@ by itself (finding 19) — expected, not a mistake.
    own artifact.
 2. **Real KPI symbol stubs**, so `kmutil` will link actual kexts — §4.3
    live caveat. Not needed for a minimal BootKC.
-3. **AIC3: recover the IACK protocol.** The register map is DONE --
-   `docs/aic3.md`, doubly sourced from Apple's unstripped driver and
-   this board's own ADT, and the two agree. What remains is the
-   read-acknowledge sequence at `AIC_IACK` (`0x40000`) and the encoding
-   of what it returns, plus `SoftwareInterruptTrigger`'s IPI registers.
-   `handleInterrupt` is present and unstripped in the extracted kext --
-   disassemble it. Still critical path, but a much smaller job than the
-   whole controller.
+3. **AIC3 is done for bring-up purposes** — see §4.4 and `docs/aic3.md`.
+   The one loose end worth closing early is cheap: read `AIC_REV` and
+   confirm it is below `0x0b`, which the doc currently infers from the
+   absence of `aic-numdies` in the ADT rather than measures. Beyond
+   that, only affinity, the per-IRQ config word and timestamping remain,
+   none of which block a single-core boot.
 4. **`scripts/check-doc-tables.py`** — verify doc tables against the
    artifact by hash on every run, so §3.3's failure mode cannot recur.
    Cheap, and it would have caught today's bug.
