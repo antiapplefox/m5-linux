@@ -1,0 +1,40 @@
+# probe-brk outcome, 2026-07-27
+
+Probe: brk #0 (0xd4200000 / bytes 00 00 20 d4), installed as SPTMTest
+custom boot object at load/entry 0xfffffe0007004000 via
+`kmutil configure-boot --raw`.
+
+User-observed: black screen -> Apple logo ~3s -> black -> repeat. Boot loop.
+Identical to probe-spin. Exited by booting Macintosh HD manually.
+
+## panicmedic-telemetry event counter
+after brk probe: byte[0] = 0x13, byte[1] = 0x0c
+(spin run left byte[1] = 0x05; the counter advanced across the extra
+reboots, consistent with more retry cycles, not a distinct fault class.)
+
+## boot-breadcrumbs
+Same lpol / ibot retry loop as probe-spin (6c706f6c=lpol, 69626f74=ibot).
+No new terminal 4CC that spin did not also produce.
+
+## DiagnosticReports panic artifacts
+None. No .panic file materialised on the subsequent Macintosh HD boot.
+
+## Reading (the discriminator)
+brk was designed to fault *immediately* if our bytes ever got the PC:
+a retired `brk #0` at EL1/EL2 raises a synchronous exception, which on
+this platform should leave a recoverable artifact distinct from a silent
+retry. It did not. brk is behaviourally indistinguishable from spin:
+same visible loop, same breadcrumb pattern, no panic.
+
+Per the pre-registered discriminator (docs/observability.md, build-probe.py):
+
+    brk behaves the SAME as spin  ->  the reset path is earlier than our
+    first retired instruction. Control never reached our object.
+
+Conclusion: a raw 4-byte object at 0xfffffe0007004000 does NOT get the
+PC. It is refused/reset before first-instruction retirement. Combined
+with finding 25 (a structurally-valid, marked *kernelcache* DID execute
+via the same coih mechanism), the acceptance gate is structural: the
+boot object must be a valid BootKC/Mach-O image, not an arbitrary blob.
+The `--raw` probe methodology has reached its limit; the next probe must
+carry our code inside a real BootKC container.

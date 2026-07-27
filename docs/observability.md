@@ -87,6 +87,25 @@ step. `brk #0` should fault immediately if our bytes get the PC at all:
 - `brk` behaves the same way as `spin` -> the reset path is earlier than
   our first retired instruction
 
+**Result (2026-07-27, finding 27): `brk` == `spin`.** The `brk #0` object
+produced the *identical* signature to spin — black -> Apple logo ~3 s ->
+loop, the same `lpol`/`ibot` breadcrumb pattern, and **no panic artifact**
+(`panicmedic-telemetry` byte 1 advanced `0x05 -> 0x0c`, consistent with
+extra retry reboots, not a new fault class). A retired `brk` would have
+faulted synchronously and left a recoverable artifact; none appeared. So
+control never reached our bytes: a raw 4-byte object at
+`0xfffffe0007004000` is refused/reset before first-instruction retirement.
+Full data in
+[`analysis/boot-reports/probe-brk-outcome.txt`](../analysis/boot-reports/probe-brk-outcome.txt).
+
+**What that changes.** Finding 25 already showed a structurally-valid,
+marked *kernelcache* executes via the same `coih` install. Finding 27 shows
+an arbitrary *raw blob* at the same address does not. Read together, the
+acceptance gate is **structural**: the boot object must be a valid
+BootKC/Mach-O image, not raw bytes. The `--raw` probe line is exhausted;
+the next probe has to carry our instructions *inside* a real BootKC
+container (the `scripts/pack-bootkc.py` path), not as a raw object.
+
 ### 3. The framebuffer (not yet recovered)
 
 iBoot draws the boot logo, so a framebuffer exists and is live before any
