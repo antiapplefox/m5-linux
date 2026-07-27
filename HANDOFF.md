@@ -484,10 +484,37 @@ by itself (finding 19) — expected, not a mistake.
 
 ## 7. Open threads, roughly by value
 
-1. **Run the §5 validation experiment.** Needs the user in 1TR. Highest
-   information-per-risk of anything on this list, and now that we can
-   build BootKCs (§4.3) it is the only thing between us and testing our
-   own artifact.
+1. **The marker experiment: is `coih` consumed on a normal boot?**
+   §5's run proved a custom boot object *installs*. It could not prove
+   it *executes*, because the payload was byte-identical to `nsih` and
+   `nsih` did not change — a successful boot looks the same whether
+   iBoot ran our object or ignored it.
+
+   Staged and ready:
+   `/Volumes/SPTMTest - Data/m5-boot-test/marked-boot.kc`
+   120,668,160 bytes, sha256
+   `126f2157b2ef2fc52d5327640ec9af7a774cd9912c45ab3c342cf4f638775fa4`
+
+   Built by `scripts/patch-version-string.py` from the same reference
+   payload. **Exactly 6 bytes differ** (verified with `cmp -l`): the
+   string `PDT` → `M5L` inside the build date, at file offsets 262944
+   and 263046, in both copies of XNU's version string. Same file size,
+   every Mach-O offset untouched, and the version string is inert — no
+   kernel code branches on it.
+
+   Procedure: install it from 1TR the same way, boot SPTMTest, run
+   `uname -v`.
+
+   - reads `M5L 2025` → **`coih` is consumed on a normal boot.** We can
+     put our own code on this machine, and the next artifact is a real
+     one.
+   - reads `PDT 2025` → `coih` is installed but not consumed on this
+     path. Find the trigger; `fuOS` in the field name points at
+     firmware-update flows, so start there.
+
+   Either answer is worth having, and both are cheap. Risk is the same
+   as §5: worst case SPTMTest does not boot, and `Macintosh HD` is
+   untouched at Full Security.
 2. **Real KPI symbol stubs**, so `kmutil` will link actual kexts — §4.3
    live caveat. Not needed for a minimal BootKC.
 3. **AIC3 is done for bring-up purposes** — see §4.4 and `docs/aic3.md`.
