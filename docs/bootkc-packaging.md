@@ -1,161 +1,367 @@
 # Packaging m1n1 as an SPTM-aware Boot Kernel Collection (BootKC)
 
-This document captures the static-RE picture of what iBoot and SPTM expect
-in a BootKC, and the gap between that and what m1n1 builds today. The
-companion script is `tools/pack-bootkc.py`.
+Gate 1 of three. iBoot only registers a kernel image with SPTM if that
+image is a properly-shaped BootKC. This document is the measured shape of
+a real one, the gap to what m1n1 builds, and what is still guessed.
 
-## What a real Apple BootKC looks like
+Companion tooling:
 
-A kernelcache from a current Apple Silicon IPSW (e.g.
-`kernelcache.release.Mac16,1_2_3_10_12_13` in the 25F71 Universal IPSW)
-is itself a BootKC. Its high-level shape:
+- [`scripts/pack-bootkc.py`](../scripts/pack-bootkc.py) — turns
+  `m1n1.macho` into a BootKC-shaped image
+- [`scripts/check-bootkc.py`](../scripts/check-bootkc.py) — asserts the
+  invariants below against any Mach-O; `--reference` prints observed
+  structure instead of asserting, so ground truth is re-derivable on a
+  future release
 
-| Mach-O field | Value | Notes |
+## Ground truth
+
+Everything in this document is measured from **one specific image**:
+
+```
+kernelcache.release.mac17g
+  build   25B78  (macOS 26.1)
+  device  Mac17,2 / j704ap / t8142  (M5)
+```
+
+That is the exact board and the exact firmware on the target machine.
+This matters more than it sounds: [finding 16](../README.md) established
+that SPTM tables drift *mid-table* between releases, so a reference image
+from a different chip or a different build is not evidence about this
+one. An earlier revision of this document was grounded on T8132 / 26.5
+and got several structural facts wrong as a result — each of those is
+called out below.
+
+Fetched with:
+
+```bash
+ipsw download ipsw --macos --build 25B78 --device Mac17,2 \
+  --pattern 'kernelcache\.release\.mac17g' --flat --confirm --output fw3/25B78__MacOS/kc
+ipsw img4 im4p extract kernelcache.release.mac17g
+```
+
+(Board→kernelcache mapping from
+[`analysis/adt/ipsw-inventory.txt:509`](../analysis/adt/ipsw-inventory.txt).)
+The extracted payload is 115 MB of Apple firmware and is **not** checked
+in.
+
+## What a real BootKC looks like
+
+### Header
+
+| field | value |
+|---|---|
+| `magic` | `MH_MAGIC_64` (`0xfeedfacf`) |
+| `cputype` | `CPU_TYPE_ARM64` (`0x100000c`) |
+| `cpusubtype` | `0xc0000002` — arm64e, with the LIB64 + PTRAUTH_ABI cap bits set in the top byte |
+| `filetype` | `MH_FILESET` (12) |
+| `ncmds` | 382 |
+| `flags` | `0` — no `MH_DYLDLINK` |
+
+### Load commands
+
+Exactly six kinds, in this order:
+
+| order | command | count |
 |---|---|---|
-| `magic` | `MH_MAGIC_64` (`0xfeedfacf`) | |
-| `cputype` | `CPU_TYPE_ARM64` (`0x100000c`) | `0x1000000` PTR_AUTH bit OR `0xc` arm64 |
-| `cpusubtype` | `2` | `CPU_SUBTYPE_ARM64_E` (PAC) |
-| `filetype` | `MH_FILESET = 12` | **Required** — iBoot rejects standalone Mach-O |
-| `flags` | `0` | no MH_DYLDLINK / MH_PIE here |
+| 1 | `LC_UUID` | 1 |
+| 2 | `LC_BUILD_VERSION` | 1 |
+| 3 | `LC_UNIXTHREAD` | 1 |
+| 4 | `LC_DYLD_CHAINED_FIXUPS` | 1 |
+| 5 | `LC_SEGMENT_64` | 9 |
+| 6 | `LC_FILESET_ENTRY` | 369 |
 
-Load commands (in order):
+**There is no `LC_SYMTAB`.** Worth stating explicitly, because
+`__LINKEDIT` in a normal Mach-O is mostly symbol and string tables; here
+it is not.
 
-1. `LC_UUID` — random 16-byte UUID
-2. `LC_BUILD_VERSION` — platform/sdk metadata; zeros are accepted
-3. `LC_UNIXTHREAD` — ARM_THREAD_STATE64 with `pc = entry-point VMA`
-4. `LC_DYLD_CHAINED_FIXUPS` — points at a fixup-chain blob; even a
-   minimal blob (`seg_count=0`) seems to suffice for "no fixups"
-5. `LC_SEGMENT_64` × N — the loadable segments (see below)
-6. `LC_FILESET_ENTRY` (`cmd = 0x80000035` = `0x35 | LC_REQ_DYLD`) × M —
-   one per embedded "file" (kernel + each kext)
+`LC_BUILD_VERSION` is **all zeros** — platform 0, minos 0.0, sdk 0.0,
+ntools 0. So zeros are not merely "accepted", they are what Apple ships.
 
-Segments observed in a real BootKC (VMAs T8132 26.5):
+`LC_FILESET_ENTRY` layout: `cmd, cmdsize, vmaddr(u64), fileoff(u64),
+entry_id(u32)`, with the NUL-terminated name at `cmd_start + entry_id`.
+First entry is `com.apple.kernel` at `vm=0xfffffe000700c000 foff=0x8000`
+— which is exactly `__PRELINK_TEXT`'s vmaddr, i.e. a real nested Mach-O.
+Last is `com.apple.filesystems.webdav`.
 
-| segname | initprot | role |
+### Segments
+
+Base VMA `0xfffffe0007004000`:
+
+Measured from
+`/System/Volumes/Preboot/<uuid>/restore-staged/kernelcache.release.mac17g`,
+IM4P payload extracted with `ipsw img4 im4p extract`, 120,930,304 bytes.
+
+| segname | vmaddr | vmsize | fileoff | initprot | role |
+|---|---|---|---|---|---|
+| `__TEXT` | `0xfffffe0007004000` | `0x8000` | `0x0` | r-- | **`BootKC-ro` anchor** |
+| `__PRELINK_TEXT` | `0xfffffe000700c000` | `0xd30000` | `0x8000` | r-- | interior to `ro` |
+| `__DATA_CONST` | `0xfffffe0007d3c000` | `0xbc4000` | `0xd38000` | r-- | interior to `ro` |
+| `__DATA_SPTM` | `0xfffffe0008900000` | `0x54000` | `0x18fc000` | **r--** | **`BootKC-rs` anchor** |
+| `__TEXT_EXEC` | `0xfffffe0008954000` | `0x37bc000` | `0x1950000` | r-x | **`BootKC-rx` anchor** |
+| `__TEXT_BOOT_EXEC` | `0xfffffe000c110000` | `0x8000` | `0x510c000` | r-x | **`BootKC-bx` anchor** |
+| `__PRELINK_INFO` | `0xfffffe000c118000` | `0x434000` | `0x5114000` | rw- | **`BootKC-rw` anchor** |
+| `__DATA` | `0xfffffe000c54c000` | `0x4a0000` | `0x5548000` | rw- | interior to `rw` |
+| `__LINKEDIT` | `0xfffffe000c9ec000` | `0x196c000` | `0x59e8000` | r-- | **`BootKC-le` anchor** |
+
+Segments are in ascending VMA order, every one has `filesize == vmsize`,
+and consecutive segments are contiguous in **both** VMA and file offset
+— there are no holes anywhere in the image.
+
+> **Correction.** An earlier revision of this table gave `__DATA_CONST`
+> the `BootKC-ro` role and `__DATA` the `BootKC-rs` role, and described
+> `__DATA_SPTM` as an unnamed "SPTM-owned window". All three were wrong,
+> and the vmsizes in that revision (`__DATA_CONST 0xb64000`,
+> `__TEXT_EXEC 0x3954000`, `__LINKEDIT 0x18e0000`) came from a different
+> kernelcache than the `restore-staged` mac17g named above. The role
+> assignment is corrected below; see README finding 20.
+
+### The roles are spans, not labels
+
+`kmutil` names exactly six segments and derives six `(offset, size)`
+Image4 pairs from them. Each role runs from its **anchor** segment to
+the start of the next anchor, so segments between two anchors are
+absorbed and never need naming. This is why `kmutil` contains no
+reference to `__DATA_CONST` at all — neither a literal nor an inline
+Swift small string (the required `movk` immediates `0x435f`, `0x4e4f`
+and `0x5453` have zero occurrences in the arm64e slice), while
+`__TEXT_EXEC` *is* built inline as a length-11 small string.
+
+| role | file range | size |
 |---|---|---|
-| `__TEXT` | r-- | small header window (32 KB) |
-| `__PRELINK_TEXT` | r-- | prelinked kext text (~13 MB) |
-| `__DATA_CONST` | r-- | RO data (~12 MB) — SPTM's `BootKC-ro` role |
-| `__DATA_SPTM` | r-- | **SPTM-owned region** (~344 KB) — runtime-populated |
-| `__TEXT_EXEC` | r-x | main code (~55 MB) — SPTM's `BootKC-rx` role |
-| `__TEXT_BOOT_EXEC` | r-x | boot entry (~32 KB) — SPTM's `BootKC-bx` role; `LC_UNIXTHREAD.pc` lands here |
-| `__PRELINK_INFO` | rw- | kext metadata as XML plist (~4 MB) |
-| `__DATA` | rw- | RW data — SPTM's `BootKC-rs` role |
-| `__LINKEDIT` | r-- | symbol/string tables (~26 MB) — SPTM's `BootKC-le` role |
+| `ro` | `0x0`–`0x18fc000` | `0x18fc000` |
+| `rs` | `0x18fc000`–`0x1950000` | `0x54000` |
+| `rx` | `0x1950000`–`0x510c000` | `0x37bc000` |
+| `bx` | `0x510c000`–`0x5114000` | `0x8000` |
+| `rw` | `0x5114000`–`0x59e8000` | `0x8d4000` |
+| `le` | `0x59e8000`–`0x7354000` | `0x196c000` |
+
+The six spans tile the file exactly: `0x8000 + 0xd30000 + 0xbc4000 =
+0x18fc000` closes `ro` precisely on `__DATA_SPTM`, and `le` ends at
+`0x7354000`, the exact file length.
+
+**Segment order is therefore load-bearing.** A BootKC carrying all the
+right segment names in the wrong order is not merely unusual, it is
+incoherent: the spans are computed from position, so a misplaced segment
+is silently absorbed into the wrong role. `scripts/check-bootkc.py`
+enforces canonical order, `filesize == vmsize`, contiguity, anchor
+presence and anchor monotonicity for this reason.
+
+This also reframes the SPTM string `"BootKC rs region does not fit
+xnu_ro_data"`: `rs` is the `__DATA_SPTM` span, so that is a sizing
+constraint on `__DATA_SPTM`, which our `0x54000` satisfies.
+
+### Three facts the old T8132/26.5 notes had wrong
+
+1. **`__DATA_SPTM` is `r--`, not `rw-`, and it is file-resident, not
+   zero-fill.** `filesize == vmsize == 0x54000`, and all 344064 bytes on
+   disk are zero. "Runtime-populated" is true of its *contents* but the
+   file must still carry the zeros. Declaring it `rw-` with
+   `filesize = 0` — what the packager used to do — is wrong twice over.
+
+2. **The chained-fixups blob is not `seg_count = 0`.** It is structurally
+   complete and semantically populated:
+
+   ```
+   dataoff = 120651776   datasize = 2228
+   header  { fixups_version:0, starts_offset:28, imports_offset:2228,
+             symbols_offset:2228, imports_count:0, imports_format:1,
+             symbols_format:0 }
+   seg_count = 9        <- one entry per LC_SEGMENT_64
+   ```
+
+   Six of the nine per-segment offsets are 0 (no fixups in that segment);
+   `__DATA_CONST`, `__DATA_SPTM` and `__DATA` each have a real
+   `dyld_chained_starts_in_segment` with `page_size = 0x4000`,
+   `pointer_format = 8` (`DYLD_CHAINED_PTR_64_KERNEL_CACHE`) and hundreds
+   of live page starts. Note the header is **28 bytes, not padded to
+   32** — `starts_offset` is 28. Note also that
+   `dyld_chained_starts_in_segment` has a `max_valid_pointer(u32)`
+   between `segment_offset` and `page_count(u16)`; reading `page_count`
+   at the wrong offset silently yields `max_valid_pointer`, which is 0
+   here and looks plausible.
+
+3. **The blob lives inside `__LINKEDIT`**, not loose at end-of-file:
+
+   ```
+   __LINKEDIT spans 94584832 .. 120668160
+   blob at 120651776  -> 26066944 bytes in, 14156 bytes to spare
+   ```
+
+Also measured: `LC_UNIXTHREAD.pc = 0xfffffe000c1b4000`, which is
+**exactly `__TEXT_BOOT_EXEC.vmaddr`** — not merely inside it. Entry is
+the first byte of the bx segment.
 
 ## What iBoot and SPTM look for
 
 ### iBoot
 
-From string xrefs in iBoot (j604 release, 25F71):
+From string xrefs in iBoot (j604 release, 25F71 — **not re-pinned to
+25B78/j704**, so treat offsets as indicative):
 
-- Validation entry point: `load_kernelcache` at file offset `0x29c38`,
-  emits `"Kernelcache too large"` / `"Kernelcache image not valid"`
-  on failure.
-- The deep validator is `BL 0xcc0c4` from `load_kernelcache+0x148`. It
-  walks the Mach-O at the kernel image pointer and returns 0 on success.
-- Layout phase: `lay_out_opaque_kernelcache` — copies each segment from
-  source to its target physical location and applies fixups in two
-  passes ("1st source/dest", "2nd source/dest").
-- Segment-by-role strings: `BootKC-ro`, `BootKC-rs`, `BootKC-rx`,
-  `BootKC-bx`. These are the *internal* labels iBoot uses; the on-disk
-  segment names in real BootKCs are the standard Apple names (`__TEXT`,
-  `__TEXT_EXEC`, `__TEXT_BOOT_EXEC`, `__DATA_CONST`, `__DATA`). iBoot
-  maps standard names → role-labels by inspecting `initprot` and the
-  `__TEXT_BOOT_EXEC` / `__DATA_CONST` / etc. name conventions.
+- Validation entry `load_kernelcache` at file offset `0x29c38`, emitting
+  `"Kernelcache too large"` / `"Kernelcache image not valid"`.
+- The deep validator is `BL 0xcc0c4` from `load_kernelcache+0x148`.
+- Layout phase `lay_out_opaque_kernelcache` copies each segment to its
+  target physical location and applies fixups in two passes.
+- Role strings: `BootKC-ro`, `BootKC-rs`, `BootKC-rx`, `BootKC-bx`.
 
 ### SPTM
 
-From string xrefs in `sptm.t8132.release.payload`:
+From string xrefs in `sptm.t8142.release.payload`:
 
-- SPTM expects the BootKC segments by role-name. It scans the
-  registered kernel image for: `BootKC-ro`, `BootKC-rs`, `BootKC-rx`,
-  `BootKC-bx`, `BootKC-rw`, `BootKC-le`, `BootKC-entry`, `BootKC-virt`.
-- Bound check it enforces: `"BootKC rs region does not fit xnu_ro_data
-  (needed: %zu, have: %zu)"` — SPTM requires the BootKC's `rs` region
-  to be large enough for what it expects to put there.
-- Range check: `"<x> not fully within BootKC ro region"` — SPTM
-  validates that certain RO data lies inside the BootKC-ro segment.
+- SPTM consumes segments by role name: `BootKC-ro`, `-rs`, `-rx`, `-bx`,
+  `-rw`, `-le`, `-entry`, `-virt`.
+- `"BootKC rs region does not fit xnu_ro_data (needed: %zu, have: %zu)"`
+  — the rs region must be large enough for what SPTM puts there.
+- `"<x> not fully within BootKC ro region"` — a range check against
+  BootKC-ro.
 
-Net: SPTM appears to consume segments under their **BootKC-** logical
-names. The on-disk segment names may need to either be those names
-directly, or there must exist a mapping table somewhere (e.g. in
-`__DATA_SPTM`) that iBoot fills in and hands to SPTM.
+The role names are iBoot/SPTM-internal; the on-disk names are the
+standard Apple ones. The mapping from one to the other is by name and
+`initprot` convention, which is why `pack-bootkc.py` renames rather than
+inventing names.
 
-## The `kc_layout->present` panic claim
+### The `kc_layout->present` panic claim
 
-Earlier RE notes (in `docs/sptm-research.md`) cite a panic at iBoot
-file offset `0x1223a4` triggered when `kc_layout->present != 1`. The
-current re-dump at that offset shows a `mov w0, #0x4c49; bl 0xe2c`
-sequence — likely a panic/trace call with code `0x4c49`, but the
-*exact* check it backs is not pinned in this round of RE. It is **not**
-a check on a discrete struct field in `__DATA_SPTM` — that segment is
-all-zero in the file image and is populated at runtime. The "present"
-field is most likely a derived bit iBoot sets after successfully
-parsing the BootKC's segment table; the panic fires if iBoot's
-parser can't locate the segment roles it requires.
+Earlier notes cite a panic at iBoot file offset `0x1223a4` when
+`kc_layout->present != 1`. The re-dump at that offset shows
+`mov w0, #0x4c49; bl 0xe2c` — a panic/trace call with code `0x4c49`, but
+the exact check behind it is not pinned. It is **not** a check on a
+struct field in `__DATA_SPTM`; that segment is all-zero on disk. Read the
+claim as "iBoot rejects malformed BootKCs loudly", not "there is a
+literal `present` field".
 
-Treat the panic-at-`0x1223a4` claim as "iBoot rejects malformed BootKCs
-loudly" rather than "there is a literal struct field `present`."
+## Where m1n1 stands
 
-## Where m1n1 stands today
+`build/m1n1/build/m1n1.macho`, built from the M4/M5 patch series in
+`m1n1-patches/`, before packing:
 
-`build/m1n1/build/m1n1.macho` (built from the M4/M5 patch series in
-`m1n1-patches/`):
+| field | value | |
+|---|---|---|
+| `filetype` | `MH_FILESET` (12) | ok |
+| `cputype` | `0x100000c` | ok |
+| `cpusubtype` | `0x2` | ok (arm64e; no cap bits, harmless) |
+| `flags` | `0x4` (`MH_DYLDLINK`) | cleared by the packer |
+| `LC_UNIXTHREAD.pc` | `0xfffffe0007008800` | set, but not in a bx segment |
+| segments | `_HDR TEXT RODA DATA PYLD` | non-standard names |
+| `__DATA_SPTM` | absent | |
+| `__TEXT_BOOT_EXEC` | absent | |
+| `__LINKEDIT` | absent | |
+| `LC_DYLD_CHAINED_FIXUPS` | absent | |
+| `LC_FILESET_ENTRY` | none | |
 
-| Field | Value |
-|---|---|
-| `filetype` | `MH_FILESET = 12` ✅ |
-| `cputype` | `0x100000c` (arm64e) ✅ |
-| `cpusubtype` | `2` ✅ |
-| `LC_UNIXTHREAD pc` | `0x0` ⚠️ — set by reset vector at runtime |
-| Segments | `_HDR`, `TEXT`, `RODA`, `DATA`, `PYLD` ❌ — non-standard names |
-| `LC_DYLD_CHAINED_FIXUPS` | absent ⚠️ |
-| `LC_FILESET_ENTRY` | none ❌ |
-| `__DATA_SPTM` | none ❌ |
+`check-bootkc.py` on the unpacked `m1n1.macho` reports **11 failures**
+(no fileset entry, and all seven required segments missing — they exist
+but under m1n1's private names) plus a non-standard-name warning naming
+all five. Run against the output of the *previous* revision of the
+packer it reported 6, which is what drove this rewrite: `__DATA_SPTM`
+`rw-` instead of `r--`, `__DATA_SPTM` `filesize = 0`, no
+`__TEXT_BOOT_EXEC`, no `__LINKEDIT`, no `LC_FILESET_ENTRY`, and fixups
+`seg_count = 0`.
 
-So m1n1 is already filetype-correct. The gap to "iBoot-acceptable
-BootKC" is:
+After the current `pack-bootkc.py`, all 22 invariants hold and one
+warning remains — deliberately; see below. The same 22 hold on the
+genuine Apple kernelcache, which is what makes them worth asserting.
 
-1. **Segment names** — rename or alias to standard Apple names so iBoot
-   recognizes them by role: `TEXT` → `__TEXT_EXEC`, `RODA` →
-   `__DATA_CONST`, `DATA` → `__DATA`, plus a small `__TEXT_BOOT_EXEC`
-   that contains (or trampolines to) the m1n1 reset vector.
-2. **`__DATA_SPTM` segment** — declare a reserved RW window (size TBD;
-   real kernelcaches use 344 KB; m1n1 might get away with much less).
-   SPTM will write into it during boot.
-3. **`LC_UNIXTHREAD.pc`** — set to the VMA of m1n1's `_start`. With our
-   patches, m1n1's `_start` is in segment `TEXT` at offset 0 → VMA
-   `0xfffffe0007008000` (T8132). The `__TEXT_BOOT_EXEC` segment should
-   either *be* that, or contain a small trampoline that branches to it.
-4. **At least one `LC_FILESET_ENTRY`** — pointing at "m1n1" itself, so
-   the fileset is non-empty.
-5. **Optional `LC_DYLD_CHAINED_FIXUPS`** — m1n1 doesn't need fixups
-   (it's position-fixed), but iBoot's validator may demand the load
-   command exist. An empty fixup blob (`seg_count=0` plus a 32-byte
-   header) is the safe default.
+## What the packer does
 
-## What's NOT in this packager
+```bash
+./scripts/pack-bootkc.py                      # m1n1.macho -> m1n1.bootkc.macho
+./scripts/check-bootkc.py build/m1n1/build/m1n1.bootkc.macho
+```
 
-- **No code signing.** Apple's permissive boot policy (already required
-  by Asahi) accepts unsigned images; the BootKC packaging here adds
-  *layout* compliance, not signature.
-- **No XNU stub kexts.** A real BootKC bundles all kexts; m1n1 doesn't
-  need them, so we ship a fileset with just one entry (m1n1 itself).
-  SPTM may complain that it can't find an XNU image — that's a
-  hardware-test discovery, not something static RE can answer.
-- **No chained fixups.** m1n1 is statically linked; we emit an empty
-  `LC_DYLD_CHAINED_FIXUPS` blob to satisfy any parser that demands it.
+1. **Renames** `_HDR→__TEXT`, `TEXT→__TEXT_EXEC`, `RODA→__DATA_CONST`,
+   `DATA→__DATA`. The protections m1n1 already emits (r--, r-x, r--, rw-)
+   match the reference exactly, so nothing else has to change.
 
-## Validation path (hardware-only)
+2. **Neutralises `PYLD`.** m1n1's payload window claims a 64 MB file
+   extent running past end-of-file, which collides with anything
+   appended. Its `fileoff`/`filesize` are zeroed; it keeps its VMA
+   reservation.
 
-This packaging is a structural fix; it cannot be validated without:
+3. **Adds `__TEXT_BOOT_EXEC`** (r-x, one 16 KB page) containing a
+   trampoline, and repoints `LC_UNIXTHREAD.pc` at the segment base so pc
+   equals `vmaddr` exactly as in the reference. m1n1's own entry is at
+   `__TEXT_EXEC + 0x800` and segments cannot overlap in VMA, so a jump is
+   unavoidable:
 
-1. Booting iBoot on real Apple Silicon hardware.
-2. Pointing iBoot at the packed `m1n1.bootkc.macho` as the kernel image.
-3. Observing whether iBoot accepts it (no "Kernelcache image not valid"
-   panic) and whether SPTM activates (the BootKC-rs/-ro region checks).
+   ```
+   58000050    ldr x16, .+8
+   d61f0200    br  x16
+               .quad 0xfffffe0007008800
+   ```
 
-Static-RE confidence: **HIGH** that the structural format is right;
-**MEDIUM** that no additional segment or load command is required.
-Per-iBoot-version drift is plausible.
+   (Verified by disassembling the emitted bytes, not by assuming the
+   encodings.)
+
+4. **Adds `__DATA_SPTM`** — r--, `filesize == vmsize == 0x54000`, and
+   0x54000 actual zero bytes appended to the file.
+
+5. **Adds `LC_UUID`** (random) and **`LC_BUILD_VERSION`** (all zero, as
+   Apple ships).
+
+6. **Adds `__LINKEDIT`** (r--) and builds the chained-fixups blob
+   *inside* it, with `seg_count` equal to the final segment count and
+   every per-segment offset 0 — m1n1 is statically linked and needs no
+   rebasing, so the blob is structurally complete but empty. `dataoff`
+   points into `__LINKEDIT`.
+
+7. **Adds one `LC_FILESET_ENTRY`** named `com.apple.kernel`.
+
+8. **Clears** `MH_DYLDLINK`.
+
+## Two guesses, flagged
+
+Everything above is measured except these. Both are marked in the source.
+
+**The payload segment name.** `PYLD` is left under its private name on
+purpose. Renaming it to a standard BootKC name would hand it a role
+(`BootKC-ro`/`-rs`/…) that SPTM would then enforce on a region m1n1
+writes to at runtime — trading a warning for a fault. So `check-bootkc.py`
+warns about a non-standard segment name and that warning is the honest
+state of things: **whether iBoot tolerates an unrecognised segment name
+in a BootKC is unmeasured.** If it does not, the fix is to drop the
+segment entirely and give up embedded payloads, not to rename it.
+
+**The fileset entry target.** `MH_FILESET` means "container of nested
+Mach-Os", and the reference has 369 entries, the first being a genuine
+nested kernel Mach-O. m1n1 has no nested Mach-O. The entry is therefore
+aimed at m1n1's *own* outer header — `fileoff 0` does contain a valid
+`MH_MAGIC_64` header with a valid segment table, so a validator that
+follows the pointer finds something real. It is self-referential.
+**Unmeasured whether iBoot walks fileset entries during validation, and
+if so whether a self-reference terminates cleanly.** The alternative —
+pointing it at raw code with no Mach-O magic — is strictly worse.
+
+## What is deliberately not here
+
+- **No code signing.** Authorising an unsigned KC is Gate 2 (Permissive
+  Security via `bputil` from 1TR, on a *separate* APFS volume group).
+  This is layout compliance only.
+- **No XNU stub kexts.** SPTM may object that it cannot find an XNU
+  image. That is a hardware-test discovery; static RE cannot answer it.
+- **No real fixups.** m1n1 is position-fixed.
+
+## Validation path (hardware only)
+
+Passing `check-bootkc.py` means the image has the *shape* of a real
+BootKC on 25B78/t8142. It does not mean iBoot's deep validator accepts
+it, and it does not mean SPTM registers it into domain 1. Confirming
+either requires:
+
+1. Gate 2 — a separate APFS volume group at Permissive Security, so the
+   primary install stays at Full Security.
+2. Pointing iBoot at `m1n1.bootkc.macho` as that volume group's kernel.
+3. Watching for `"Kernelcache image not valid"`, and then for whether the
+   BootKC-rs/-ro region checks fire on the SPTM side.
+
+Static-RE confidence: **high** that the structural format is right, since
+every invariant is measured against the exact firmware and board rather
+than inferred; **medium** that no additional load command is required,
+because absence of evidence in a 382-command image is weak evidence of
+absence; **low** on the two flagged guesses above.
+
+Before any of this is attempted on the machine, the recovery precautions
+in the project notes apply: a second Mac and a USB-C cable ready for DFU
+restore, because a failed SPTM handoff on unsupported silicon can require
+a full restore that wipes the volume.
