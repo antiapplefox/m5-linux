@@ -59,6 +59,24 @@ PROBES = {
             nop
             nop
     """,
+    # Fault immediately and deliberately.
+    #
+    # This is the discriminator for the probe-spin boot loop. `spin`
+    # never faults, so "rejected before handoff" and "ran, then hit a
+    # watchdog" both look like a reset a few seconds in. `brk` faults on
+    # the first instruction instead.
+    #
+    #   brk behaves differently from spin  -> our bytes got the PC
+    #   brk behaves identically to spin    -> control never reached us,
+    #                                         and the reset is iBoot or
+    #                                         SPTM refusing the object
+    #
+    # A fault should also be far more likely than a spin to leave a
+    # decodable violation behind.
+    "brk": """
+        _start:
+            brk     #0
+    """,
 }
 
 
