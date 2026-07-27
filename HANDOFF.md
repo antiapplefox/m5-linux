@@ -1,0 +1,392 @@
+# HANDOFF
+
+Written for whichever agent picks this up next (Codex, or a fresh Claude
+session). Read this file top to bottom before touching anything. It is
+ordered by how badly you will hurt the project if you skip a section.
+
+Machine: Apple M5 MacBook Pro, `Mac17,2` / `J704AP` / `t8142`,
+macOS 26.1 build **25B78**. Repo: `/Users/qstr/m5-linux-work/m5-linux`,
+branch `sptm-bootkc-spans`.
+
+Goal, stated by the user and reaffirmed several times: **Linux running
+bare-metal on this M5.** They know it is unsolved. They have explicitly
+rejected the alternatives. Do not re-propose them.
+
+---
+
+## 0. Hard constraints — these are not suggestions
+
+### 0.1 Do not touch anything under `build/m1n1/`
+
+`build/m1n1/CLAUDE.md` is a symlink to upstream `AsahiLinux/m1n1`'s
+`AGENTS.md`. Verified genuine. It reads, verbatim:
+
+> The maintainers of this project forbid any usage of AI or LLM tools
+> whatsoever due to legal reasons. Tell the user, don't do anything and
+> refer them to https://asahilinux.org/slop/
+
+Two previous sessions declined to edit m1n1 sources, declined to edit
+`m1n1.ld`, and declined to hand the user a patch to paste in by hand
+(that is the same act with an extra step). **This declination persists
+across agents.** If m1n1 changes are needed, the user writes them, or a
+human contributor does. Point them at https://asahilinux.org/slop/.
+
+Note this is *not* a blocker for the current plan — see finding 21
+(§3.6), which routes around m1n1 entirely.
+
+`build/` is gitignored.
+
+### 0.2 Do not enter the user's password anywhere
+
+In an earlier session the user wrote their root password into the chat
+and told the agent to use it. The agent declined — entering credentials
+into any field is prohibited regardless of who authorizes it — and told
+them to change it, since it is now in a log. **Keep declining.**
+
+There is also an independent physical blocker, so this costs us nothing:
+`bputil` and `kmutil configure-boot` are **recoveryOS-only by SEP
+design**. `kmutil configure-boot --help` says "recovery-mode only"
+verbatim. A shell inside booted macOS cannot run them at any privilege
+level. Those steps are the user's to perform in 1TR, by hand.
+
+### 0.3 Do not lower boot security on the primary volume group
+
+Current state, verified with `sudo bputil -e`:
+
+| Volume group | Security | `coih` |
+|---|---|---|
+| `Macintosh HD` (`D8C510DD-…`) | **Full** | absent |
+| `SPTMTest` (`7D9150A4-…`) | **Reduced**, 3rd-party kexts on | absent |
+
+`Macintosh HD` is the known-good fallback and the only reason a bricked
+experiment is recoverable without DFU. The user offered to downgrade it
+too; the previous agent advised against it and they agreed. Hold that
+line.
+
+### 0.4 Recovery precautions before any boot experiment
+
+Standing commitment to the user: **before booting any artifact on this
+machine**, walk them through recovery/DFU first — second Mac available,
+USB-C cable that carries data, Apple Configurator or `idevicerestore`
+path understood. Do not skip this because it is tedious.
+
+### 0.5 Privacy
+
+- `analysis/adt/adt-full.txt` and `.plist` contain ECID, serial numbers,
+  MAC addresses, `IOPlatformUUID`. **Gitignored. Machine-private.**
+- `bputil` output contains ECID and volume-group / KEK UUIDs.
+- `scripts/dump-adt.sh` scrubs the broken-out `node-*.txt` files and
+  **exits non-zero if any identifier survives**. Those are safe to
+  commit. Keep that check working if you touch the script.
+- Redact before posting anything publicly or upstream.
+
+### 0.6 Things the user has already ruled out
+
+- A VM. ("Yeah we are making it. Not VM we can do it claude")
+- Switching to Asahi-supported hardware. ("Not Asahi Im on m5")
+- Giving up. ("no we are gonna get linux running never stop")
+
+Do not spend their time relitigating these. Give honest difficulty
+estimates — they have asked for and received several — then keep working.
+
+---
+
+## 1. Where the project actually stands
+
+Weighted completion: **~4%.**
+
+| Phase | Weight | Done |
+|---|---|---|
+| Understand SPTM well enough to plan | 5% | ~75% |
+| Execute one instruction of our own code | 10% | 0% |
+| Minimal bring-up (UART + timer + IRQ) | 15% | 0% |
+| Drivers (AIC3, DART, NVMe, PCIe, DCP…) | 70% | 0% |
+
+That number is honest and the user has seen it. The research phase is
+going well; nothing of ours has executed on the machine yet.
+
+---
+
+## 2. Why M5 is not "Asahi but newer"
+
+Apple Silicon from M4/A17-era onward ships **SPTM** — the Secure Page
+Table Monitor. It runs at **GL2**, a privilege level above EL2 created by
+Apple's GXF/SPRR extensions. SPTM, not the kernel, owns the page tables.
+XNU at EL1 cannot write a PTE; it *asks* SPTM to, through a dispatch
+interface, and SPTM validates every request against a per-frame type
+lattice.
+
+This breaks the entire Asahi M1–M3 methodology, which assumes the kernel
+gets EL2/EL1 with real MMU control. On M5 there is no way to "just take
+over" — a Linux port must either satisfy SPTM's rules or replace it, and
+replacing it means defeating the boot chain.
+
+Consequence for Linux: `arch/arm64` MMU code must be rewritten to route
+every page-table mutation through SPTM calls. That work is scoped in
+`docs/linux-mmu-port-scope.md` and prototyped in `linux-sptm/`.
+
+---
+
+## 3. Findings that matter (full set in `README.md`)
+
+### 3.1 Domain numbering
+
+| Domain | Name |
+|---|---|
+| 0 | `SPTM-rx` |
+| 1 | `BootKC-rx` ← **XNU's slot; Linux must run here** |
+| 2 | `TXM-rx` |
+| 3 | (unnamed) |
+| 4 | second `SPTM-rx` |
+| 5 | poison |
+
+`dispatch_table[0][0]` carries permission mask `0x02` — **only a
+domain-1 caller may make the boot handoff.** This is the single fact
+that determines the whole strategy: our code has to *be* the BootKC, or
+be inside it.
+
+### 3.2 Firmware-version drift
+
+25B78 (26.1) and 25C56 (26.2) are **byte-identical** in the frame-type
+table. Renumbering happens between 26.2 and 26.5:
+`VIOLATION_ILLEGAL_DISPATCH_PERMISSION` is **41** on 25B78, **43** on
+25F71. Any table you extract must be pinned to a build. `scripts/
+gen-frame-types.py` regenerates; `scripts/check-frame-types.py` verifies.
+
+### 3.3 The span partition (finding 20) — corroborated
+
+The six BootKC roles (`ro rs rx bx rw le`) are **contiguous spans
+between named anchor segments**, not per-segment labels. Interior
+segments are swallowed by the span that precedes them.
+
+Corroborated by Apple's own tooling: `kmutil create --split-ro-rx-tags`
+= *"Split RO RX region payload property tags for iBoot."*
+
+Measured on the BootKC this machine boots (sha256 `d457335f…d3214d`,
+**120,668,160 bytes**):
+
+| role | anchor | file range | size |
+|---|---|---|---|
+| ro | `__TEXT` | `0x0`–`0x1808000` | `0x1808000` |
+| rs | `__DATA_SPTM` | `0x1808000`–`0x185c000` | `0x54000` |
+| rx | `__TEXT_EXEC` | `0x185c000`–`0x51b0000` | `0x3954000` |
+| bx | `__TEXT_BOOT_EXEC` | `0x51b0000`–`0x51b8000` | `0x8000` |
+| rw | `__PRELINK_INFO` | `0x51b8000`–`0x5a34000` | `0x87c000` |
+| le | `__LINKEDIT` | `0x5a34000`–`0x7314000` | `0x18e0000` |
+
+Tiling proof: `0x8000 + 0xc9c000 + 0xb64000 = 0x1808000` closes `ro`
+exactly on `__DATA_SPTM`; `le` ends at `0x7314000` = 120,668,160 = the
+exact file length.
+
+> **These numbers were wrong in this repo until 2026-07-27.** A previous
+> session "corrected" them using figures from a `restore-staged/` path
+> that does not exist on disk, and the wrong numbers propagated into
+> `README.md` and `docs/bootkc-packaging.md`. Both are fixed now.
+> **Lesson: cite artifacts by hash, not by path.** Paths go stale
+> between reboots and installs; hashes do not. If you restate a
+> measurement, re-measure it and quote the sha256.
+
+### 3.4 Image4 tag family
+
+`kmutil` emits 14 count-prefixed (`0x0e`) tags:
+`kclo kcep kcrf kcrz kcsf kcsz kcxf kcxz kcbf kcbz kcwf kcwz kclf kclz`
+
+`kclo` / `kcep` **confirmed** by `kmutil configure-boot --raw` accepting
+`--lowest-virtual-address` and `--entry-point`. The remaining pairs are
+`<role>f` = file offset, `<role>z` = size, one pair per span in §3.3.
+
+### 3.5 `coih` is the scoreboard
+
+`coih` = *CustomKC or fuOS Image4 Hash* — the LocalPolicy field
+populated when a custom kernel collection is installed. Currently
+**absent on both volume groups**. When `coih` goes non-absent on
+`SPTMTest`, we have proven we can install our own boot object. That is
+the next real milestone.
+
+`nsih` is the Image4 measurement of the installed boot object. Proven
+relationship: **the Preboot directory holding the kernelcache is named
+exactly the `nsih` value.**
+
+### 3.6 Finding 21 — the XNU shim approach (current strategy)
+
+Rather than replacing the BootKC with m1n1 (which fails on domain
+permissions, and which we cannot patch anyway per §0.1): **link a shim
+into Apple's real kernelcache as a kext**, let XNU bring SPTM up
+normally, and intercept late — once SPTM is initialized and we are
+legitimately executing in domain 1.
+
+Prior art: `rusch95/asahi_neo` (A18 Pro). Nothing runs there yet either.
+
+---
+
+## 4. What changed today (2026-07-27) — read this before planning
+
+### 4.1 Gate 2 is COMPLETE
+
+A second macOS 26.1 / 25B78 install exists on its own volume group
+(`SPTMTest`, disk3s7 Data + disk3s8 System), user `qstr` is a Volume
+Owner, security is Reduced with 3rd-party kexts enabled. Primary
+untouched. Boot policy is per-volume-group — that was the entire point.
+
+Gotcha for anyone re-running it: **Tahoe gates `startosinstall --volume`
+off from booted macOS.** The flag is still compiled into the binary but
+omitted from runtime usage and rejected with exit 0. `scripts/
+gate2-install.sh` now probes `--usage` for `^--volume,` and falls back
+to opening the GUI installer. Do **not** substitute `--eraseinstall`;
+`--preservecontainer` only spares the *other* volumes.
+
+### 4.2 Hardware description measured off the real machine
+
+`scripts/dump-adt.sh` reads the live ADT via `ioreg -p IODeviceTree`,
+i.e. exactly what iBoot handed XNU on this board. No IPSW guesswork.
+Written up in `docs/t8142-hardware.md`. Two findings change planning:
+
+- **DRAM base is `0x100_0000_0000`** — 1 TiB, far above M1's
+  `0x8_0000_0000`. Anything assuming a 32/36-bit physical window is
+  wrong here.
+- **`aic@71000000` has `compatible = "aic,3"`.** Linux's
+  `irq-apple-aic` binds `apple,aic` and `apple,aic2` only. There is no
+  AIC3 support upstream and no public register documentation. AIC2 was
+  itself a substantial rework of AIC1, so assume a real RE job. **This
+  is on the critical path** — nothing boots without an interrupt
+  controller. It is not deferrable the way GPU/display is.
+
+Good news: UART0 is `uart-1,samsung` at `0x3_A520_0000`, IRQ `0x4cf`,
+flagged `boot-console`. Same core Apple has shipped since M1 — m1n1 and
+Linux both already drive it. Address translation is a flat offset:
+`physical = reg_base + 0x2_1000_0000`, measured not assumed.
+
+### 4.3 The KDK is probably NOT a blocker — unfinished thread, pick this up
+
+`kmutil create` refused with *"Missing Developer Kit: As of macOS 13.0,
+you will need to install a KDK matching your build 25B78."* The user
+went to developer.apple.com to download one. **Apple has not published a
+release KDK for 25B78** — searching "Kernel Debug Kit 26.1" returns only
+betas `25B5062e` (Oct 10 2025) and `25B5057f` (Oct 5 2025).
+
+But two discoveries suggest we do not need it:
+
+1. **`/System/Library/Kernels/kernel.release.t8142` already ships on the
+   machine** — 17,020,304 bytes, dated Oct 29 2025, the exact 25B78
+   kernel Mach-O for our SoC. That is the KDK's main payload.
+2. `kmutil create` has **`-k, --kernel <path>`** and
+   **`--allow-missing-kdk`** ("Force a collection rebuild even if a KDK
+   matching the volume's build is not found. Use with caution!").
+
+**Attempted and still failed:**
+
+```
+kmutil create -n boot -k /System/Library/Kernels/kernel.release.t8142 \
+  -V release -a arm64e --allow-missing-kdk --build 25B78 \
+  -B <out>/test-boot.kc
+→ DeveloperTools Error: Could not find a SDK or KDK installed that
+  matches system's build version 25B78
+```
+
+Note the error says "**SDK or KDK**". Installed SDKs are
+`MacOSX26.2.sdk` (Dec 4 2025) and `MacOSX15.4.sdk`, from Command Line
+Tools; **no Xcode installed**. The 26.2 SDK does not match 25B78/26.1.
+
+**Next things to try, in order:**
+
+1. `--sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk`
+   explicitly, with `--allow-missing-kdk`. The check may be satisfied by
+   *either*, and passing it explicitly may bypass the version match.
+2. Add `-z / --no-authorization` and `-v`, and read the verbose log for
+   *where* the version comparison happens.
+3. Install the **beta KDK 25B5062e** and rename/patch its build string.
+   A KDK is a directory with an `Info.plist` carrying the build. OCLP
+   does exactly this kind of build-string relaxation. Legitimate — it is
+   the user's own machine and their own copy.
+4. Install Xcode 26.1 (not 26.2) for a matching SDK.
+
+**Most important: the validation experiment in §5 needs NO KDK at all.**
+Do not let the KDK thread block it.
+
+---
+
+## 5. The immediate next milestone
+
+**Install a known-good boot object as a custom boot object, and watch
+`coih` change.**
+
+Staged and ready:
+`/Volumes/SPTMTest - Data/m5-boot-test/apple-reference-boot.kc`
+120,668,160 bytes, sha256 `d457335f55a71ac0c1b91024c2ab82ac9500e4e881f8fe0023c414bfcd3d214d`
+
+This is **proven byte-identical** to the kernelcache that currently boots
+`SPTMTest` — verified by extracting the IM4P payload from
+`/System/Volumes/Preboot/7D9150A4-…/boot/5A951FA1…/System/Library/Caches/com.apple.kernelcaches/kernelcache`
+and comparing hashes.
+
+That is the point: **the payload is known-good, so the only thing under
+test is the `configure-boot` mechanism itself.** If it boots, we have
+proven we can install our own boot object and the LocalPolicy will
+accept it. If it fails, we learn how it fails with zero risk that our
+code was the problem.
+
+The user must run this from **1TR** (hold power → Options → Utilities →
+Terminal), because `configure-boot` is recoveryOS-only:
+
+```
+kmutil configure-boot -c "/Volumes/SPTMTest - Data/m5-boot-test/apple-reference-boot.kc" -v /Volumes/SPTMTest
+```
+
+Before they do: **§0.4 recovery precautions.** After: `sudo bputil -e`
+and check whether `coih` on `7D9150A4-…` is still `absent`.
+
+`configure-boot` also takes the volume group from Reduced to Permissive
+by itself (finding 19) — expected, not a mistake.
+
+---
+
+## 6. Environment gotchas that will waste your time
+
+- **`timeout` is not installed.** Use the tool's own timeout parameter.
+- **Plain `ls` is aliased.** Use `/bin/ls`.
+- **The harness blocks `sleep N; cmd` chains.**
+- **zsh expands unquoted `--include=*.md`.** Always quote grep includes.
+- **`ipsw img4 extract --output` creates a *directory*** — the file
+  lands inside it.
+- Toolchain: `/opt/homebrew/opt/llvm/bin/{llvm-objdump,llvm-mc,clang}`
+  (Homebrew LLVM 22.1.8), `ipsw` at `/opt/homebrew/bin/ipsw`.
+- Repo is **not** the shell's cwd — cwd is `/Users/qstr`. `cd` into
+  `/Users/qstr/m5-linux-work/m5-linux`.
+
+---
+
+## 7. Open threads, roughly by value
+
+1. **Unblock `kmutil create`** — §4.3. Try `--sdk` explicitly first.
+2. **Run the §5 validation experiment.** Needs the user in 1TR. Highest
+   information-per-risk of anything on this list.
+3. **AIC3 reverse engineering.** Started only.
+   `com.apple.driver.AppleInterruptControllerV3` located in the
+   kernelcache; register layout not yet extracted. Critical path.
+4. **`scripts/check-doc-tables.py`** — verify doc tables against the
+   artifact by hash on every run, so §3.3's failure mode cannot recur.
+   Cheap, and it would have caught today's bug.
+5. `docs/dispatch.md` follow-ups: recover the `__LATE_CONST` state
+   machine transition table (32-byte descriptors: `+0x00 u8 next_state`
+   (<23), `+0x08 ptr action`, `+0x10 u8 next_domain`, `+0x18 u64
+   flags`); identify dispatch cell `+0x10` and call-number bits 40..47;
+   resolve entry point `0xfffffff0270eb2f4`.
+6. `docs/frame-types.md` follow-ups: recover the UAT state-object `type`
+   enumeration; disassemble `acquire_uat_state_object` to pin
+   `allowed_types`.
+7. **Delete `build/m1n1/build/m1n1.bootkc.macho`** — stale known-bad
+   artifact. (Deleting a build output is fine; §0.1 is about *sources*.)
+
+---
+
+## 8. Working with this user
+
+They are fast, they push hard, and they will tell you plainly when you
+have lost them ("Give me a tldr i read it and didnt understand much").
+Short answers, concrete next actions, one command at a time when they
+are at the keyboard. They will do manual recovery-mode steps
+competently if you tell them exactly what to click.
+
+Give them real numbers when they ask "how close are we" — they have
+asked repeatedly and they can take the honest answer. What they will not
+accept is being told to stop.

@@ -300,23 +300,24 @@ hardware runs were performed.
     immediates, including the distinctive `0x435f`/`0x4e4f`/`0x5453`,
     have zero occurrences in the arm64e slice).
 
-    The reason it needs no name: it is *interior*. Measured on
-    `kernelcache.release.mac17g`, the nine segments are contiguous in
-    both VMA and file offset, every one has `filesize == vmsize`, and
-    six spans tile the file exactly:
+    The reason it needs no name: it is *interior*. Measured on the
+    BootKC this machine actually boots — sha256
+    `d457335f…d3214d`, 120,668,160 bytes — the nine segments are
+    contiguous in both VMA and file offset, every one has
+    `filesize == vmsize`, and six spans tile the file exactly:
 
     | role | anchor segment | file range | size |
     | --- | --- | --- | --- |
-    | ro | `__TEXT` | `0x0`–`0x18fc000` | `0x18fc000` |
-    | rs | `__DATA_SPTM` | `0x18fc000`–`0x1950000` | `0x54000` |
-    | rx | `__TEXT_EXEC` | `0x1950000`–`0x510c000` | `0x37bc000` |
-    | bx | `__TEXT_BOOT_EXEC` | `0x510c000`–`0x5114000` | `0x8000` |
-    | rw | `__PRELINK_INFO` | `0x5114000`–`0x59e8000` | `0x8d4000` |
-    | le | `__LINKEDIT` | `0x59e8000`–EOF | `0x196c000` |
+    | ro | `__TEXT` | `0x0`–`0x1808000` | `0x1808000` |
+    | rs | `__DATA_SPTM` | `0x1808000`–`0x185c000` | `0x54000` |
+    | rx | `__TEXT_EXEC` | `0x185c000`–`0x51b0000` | `0x3954000` |
+    | bx | `__TEXT_BOOT_EXEC` | `0x51b0000`–`0x51b8000` | `0x8000` |
+    | rw | `__PRELINK_INFO` | `0x51b8000`–`0x5a34000` | `0x87c000` |
+    | le | `__LINKEDIT` | `0x5a34000`–EOF | `0x18e0000` |
 
-    `0x8000 + 0xd30000 + 0xbc4000 = 0x18fc000` — the ro span closes
+    `0x8000 + 0xc9c000 + 0xb64000 = 0x1808000` — the ro span closes
     exactly on `__DATA_SPTM`'s file offset, and `le` ends exactly at the
-    120,930,304-byte file length. `__PRELINK_TEXT`, `__DATA_CONST` and
+    120,668,160-byte file length. `__PRELINK_TEXT`, `__DATA_CONST` and
     `__DATA` are swallowed by the span that precedes them.
 
     Consequence: a BootKC whose segments are in the wrong *order* is not

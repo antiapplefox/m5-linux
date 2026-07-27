@@ -87,33 +87,50 @@ Last is `com.apple.filesystems.webdav`.
 
 Base VMA `0xfffffe0007004000`:
 
-Measured from
-`/System/Volumes/Preboot/<uuid>/restore-staged/kernelcache.release.mac17g`,
-IM4P payload extracted with `ipsw img4 im4p extract`, 120,930,304 bytes.
+Measured from this machine's own boot object — the IM4P inside
+`/System/Volumes/Preboot/<volume-group-uuid>/boot/<nsih>/System/Library/`
+`Caches/com.apple.kernelcaches/kernelcache`, payload extracted with
+`ipsw img4 im4p extract`, **120,668,160 bytes**, sha256
+`d457335f55a71ac0c1b91024c2ab82ac9500e4e881f8fe0023c414bfcd3d214d`.
+
+The identical payload ships in the IPSW as
+`kernelcache.release.mac17g`; both extract to the same bytes, verified by
+hash. Using the Preboot copy is preferable because the `<nsih>` directory
+name *is* the LocalPolicy `nsih` value, so the file is provably the one
+this machine boots.
 
 | segname | vmaddr | vmsize | fileoff | initprot | role |
 |---|---|---|---|---|---|
 | `__TEXT` | `0xfffffe0007004000` | `0x8000` | `0x0` | r-- | **`BootKC-ro` anchor** |
-| `__PRELINK_TEXT` | `0xfffffe000700c000` | `0xd30000` | `0x8000` | r-- | interior to `ro` |
-| `__DATA_CONST` | `0xfffffe0007d3c000` | `0xbc4000` | `0xd38000` | r-- | interior to `ro` |
-| `__DATA_SPTM` | `0xfffffe0008900000` | `0x54000` | `0x18fc000` | **r--** | **`BootKC-rs` anchor** |
-| `__TEXT_EXEC` | `0xfffffe0008954000` | `0x37bc000` | `0x1950000` | r-x | **`BootKC-rx` anchor** |
-| `__TEXT_BOOT_EXEC` | `0xfffffe000c110000` | `0x8000` | `0x510c000` | r-x | **`BootKC-bx` anchor** |
-| `__PRELINK_INFO` | `0xfffffe000c118000` | `0x434000` | `0x5114000` | rw- | **`BootKC-rw` anchor** |
-| `__DATA` | `0xfffffe000c54c000` | `0x4a0000` | `0x5548000` | rw- | interior to `rw` |
-| `__LINKEDIT` | `0xfffffe000c9ec000` | `0x196c000` | `0x59e8000` | r-- | **`BootKC-le` anchor** |
+| `__PRELINK_TEXT` | `0xfffffe000700c000` | `0xc9c000` | `0x8000` | r-- | interior to `ro` |
+| `__DATA_CONST` | `0xfffffe0007ca8000` | `0xb64000` | `0xca4000` | r-- | interior to `ro` |
+| `__DATA_SPTM` | `0xfffffe000880c000` | `0x54000` | `0x1808000` | **r--** | **`BootKC-rs` anchor** |
+| `__TEXT_EXEC` | `0xfffffe0008860000` | `0x3954000` | `0x185c000` | r-x | **`BootKC-rx` anchor** |
+| `__TEXT_BOOT_EXEC` | `0xfffffe000c1b4000` | `0x8000` | `0x51b0000` | r-x | **`BootKC-bx` anchor** |
+| `__PRELINK_INFO` | `0xfffffe000c1bc000` | `0x3ec000` | `0x51b8000` | rw- | **`BootKC-rw` anchor** |
+| `__DATA` | `0xfffffe000c5a8000` | `0x490000` | `0x55a4000` | rw- | interior to `rw` |
+| `__LINKEDIT` | `0xfffffe000ca38000` | `0x18e0000` | `0x5a34000` | r-- | **`BootKC-le` anchor** |
 
 Segments are in ascending VMA order, every one has `filesize == vmsize`,
 and consecutive segments are contiguous in **both** VMA and file offset
-— there are no holes anywhere in the image.
+— there are no holes anywhere in the image. `__LINKEDIT` ends at
+`0x7314000` = 120,668,160, exactly the file length.
 
-> **Correction.** An earlier revision of this table gave `__DATA_CONST`
-> the `BootKC-ro` role and `__DATA` the `BootKC-rs` role, and described
-> `__DATA_SPTM` as an unnamed "SPTM-owned window". All three were wrong,
-> and the vmsizes in that revision (`__DATA_CONST 0xb64000`,
-> `__TEXT_EXEC 0x3954000`, `__LINKEDIT 0x18e0000`) came from a different
-> kernelcache than the `restore-staged` mac17g named above. The role
-> assignment is corrected below; see README finding 20.
+> **Correction, twice over.** The first revision of this table gave
+> `__DATA_CONST` the `BootKC-ro` role and `__DATA` the `BootKC-rs` role,
+> and described `__DATA_SPTM` as an unnamed "SPTM-owned window". Those
+> three role assignments were wrong and are corrected above.
+>
+> A second revision then also replaced the vmsizes, on the belief that
+> the originals came from the wrong kernelcache. That was itself wrong:
+> the original vmsizes (`__DATA_CONST 0xb64000`, `__TEXT_EXEC 0x3954000`,
+> `__LINKEDIT 0x18e0000`) are correct and are restored above. The
+> replacements came from a `restore-staged/` path that no longer exists
+> on disk and could not be re-measured. The table above is measured
+> against a file whose hash is recorded, so it can be checked.
+>
+> Lesson worth keeping: cite the artifact by hash, not by path. Paths go
+> stale between reboots and installs; hashes do not.
 
 ### The roles are spans, not labels
 
@@ -128,16 +145,16 @@ and `0x5453` have zero occurrences in the arm64e slice), while
 
 | role | file range | size |
 |---|---|---|
-| `ro` | `0x0`–`0x18fc000` | `0x18fc000` |
-| `rs` | `0x18fc000`–`0x1950000` | `0x54000` |
-| `rx` | `0x1950000`–`0x510c000` | `0x37bc000` |
-| `bx` | `0x510c000`–`0x5114000` | `0x8000` |
-| `rw` | `0x5114000`–`0x59e8000` | `0x8d4000` |
-| `le` | `0x59e8000`–`0x7354000` | `0x196c000` |
+| `ro` | `0x0`–`0x1808000` | `0x1808000` |
+| `rs` | `0x1808000`–`0x185c000` | `0x54000` |
+| `rx` | `0x185c000`–`0x51b0000` | `0x3954000` |
+| `bx` | `0x51b0000`–`0x51b8000` | `0x8000` |
+| `rw` | `0x51b8000`–`0x5a34000` | `0x87c000` |
+| `le` | `0x5a34000`–`0x7314000` | `0x18e0000` |
 
-The six spans tile the file exactly: `0x8000 + 0xd30000 + 0xbc4000 =
-0x18fc000` closes `ro` precisely on `__DATA_SPTM`, and `le` ends at
-`0x7354000`, the exact file length.
+The six spans tile the file exactly: `0x8000 + 0xc9c000 + 0xb64000 =
+0x1808000` closes `ro` precisely on `__DATA_SPTM`, and `le` ends at
+`0x7314000`, the exact file length (120,668,160).
 
 **Segment order is therefore load-bearing.** A BootKC carrying all the
 right segment names in the wrong order is not merely unusual, it is
