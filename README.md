@@ -565,6 +565,62 @@ reading it.**
     carries no per-boot nonce, we can compute the expected `coih` offline
     and verify an artifact installed correctly without a reboot.
 
+25. **A boot object we modified executed on the machine. iBoot loads it
+    as `fuos`, in place of `krnl`.** Measured 2026-07-27 on the target
+    machine, immediately after finding 24. This is the point where the
+    project stopped being static analysis.
+
+    Finding 24 left an ambiguity it could not resolve: the installed
+    payload was byte-identical to `nsih`, so a successful boot was
+    consistent with iBoot running our object *or* ignoring it. The
+    resolution was to install a payload that is observably ours —
+    `scripts/patch-version-string.py` rewrites `PDT` → `M5L` in the
+    timezone field of XNU's version string, **6 bytes total** across the
+    two copies of that string, file size and every Mach-O offset
+    unchanged (`cmp -l` output is 6 lines).
+
+    Booting `SPTMTest` then gives:
+
+        Darwin Kernel Version 25.1.0: Mon Oct 20 19:34:03 M5L 2025; ...
+
+    Three signals agree, and the second is the interesting one:
+
+    | signal | result |
+    |---|---|
+    | `uname -v` | `M5L 2025` — our bytes are running |
+    | `boot-object-manifests` | **`krnl` absent, `fuos` present** |
+    | `coih` | `3F022320…E6E5A0E8`, the new payload's hash |
+
+    On `Macintosh HD` the device tree lists a `krnl` manifest and no
+    `fuos`. On `SPTMTest` with a custom boot object installed, that is
+    exactly inverted — `krnl` is **gone** and a `fuos` entry appears in
+    its place, at a different address and length from any other manifest
+    in the node. Every other tag (`sptm`, `trxm`, `ibot`, `lpol`,
+    `dtre`, …) is unchanged.
+
+    So the `coih` field name — "CustomKC **or fuOS** Image4 Hash" — is
+    literal. A custom boot object is not loaded as a custom kernelcache
+    alongside the normal one; it is loaded through the **fuOS**
+    (firmware-update OS) path, and it *substitutes for* the kernel
+    object. `nsih` staying unchanged (finding 24) is consistent with
+    this: `nsih` still describes the kernelcache on disk, but iBoot
+    boots `fuos` when `coih` is set.
+
+    `SPTM` and `TXM` still load. We are not replacing the monitor; we
+    are being handed control in the kernel's slot underneath it, which
+    is precisely the position finding 21's XNU-shim approach assumes,
+    and the position `dispatch_table[0][0]`'s `0x02` permission mask
+    requires (domain 1, `BootKC-rx`).
+
+    **What this does not prove.** The payload was still Apple's kernel
+    with 6 bytes changed, so it satisfies whatever iBoot and SPTM check
+    structurally. It does not yet show that an arbitrary Mach-O of our
+    own construction boots — that is the next experiment, and it is the
+    one that can actually fail. It also required Permissive security on
+    that volume group, reached from 1TR; `Macintosh HD` remained at Full
+    Security with `coih: absent` throughout, confirmed in the same
+    `bputil -e`.
+
 ## Relationship to upstream m1n1
 
 Upstream has landed most of what patches 0001–0003 originally carried.

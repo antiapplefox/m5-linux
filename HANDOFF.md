@@ -93,17 +93,26 @@ estimates — they have asked for and received several — then keep working.
 
 ## 1. Where the project actually stands
 
-Weighted completion: **~4%.**
+Weighted completion: **~8%.**
 
 | Phase | Weight | Done |
 |---|---|---|
 | Understand SPTM well enough to plan | 5% | ~75% |
-| Execute one instruction of our own code | 10% | 0% |
+| Execute one instruction of our own code | 10% | ~40% |
 | Minimal bring-up (UART + timer + IRQ) | 15% | 0% |
 | Drivers (AIC3, DART, NVMe, PCIe, DCP…) | 70% | 0% |
 
-That number is honest and the user has seen it. The research phase is
-going well; nothing of ours has executed on the machine yet.
+Moved from ~4% on 2026-07-27. Row 2 went to 40% because the **delivery
+vehicle is proven end to end** (findings 24 and 25): a boot object we
+modified installs via `coih`, iBoot loads it as `fuos` in place of
+`krnl`, and it executes. It is *not* higher than 40% because the payload
+was Apple's own kernel with 6 bytes changed. Nothing we authored has run
+yet, and an arbitrary Mach-O of our construction is the next thing that
+can genuinely fail.
+
+Resist rounding this up. The remaining 60% of that row is the part where
+we find out what iBoot and SPTM actually require of a boot object, and
+that is where the surprises live.
 
 Resist the urge to move the driver row up because AIC3 is now documented
 (§4.4). A recovered register map is not a driver, and the column measures

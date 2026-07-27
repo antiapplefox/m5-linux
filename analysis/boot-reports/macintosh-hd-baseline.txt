@@ -1,0 +1,69 @@
+=== collected ===
+Mon Jul 27 16:04:59 +03 2026
+
+=== THE ANSWER: uname -v ===
+M5L 2025 = our boot object ran.  PDT 2025 = it did not.
+Darwin Kernel Version 25.1.0: Mon Oct 20 19:34:03 PDT 2025; root:xnu-12377.41.6~2/RELEASE_ARM64_T8142
+
+=== which volume group is root ===
+   Device Node:               /dev/disk3s1s1
+   Volume Name:               Macintosh HD
+   APFS Volume Group:         D8C510DD-<redacted>
+
+=== kernel identity ===
+Darwin <host> 25.1.0 Darwin Kernel Version 25.1.0: Mon Oct 20 19:34:03 PDT 2025; root:xnu-12377.41.6~2/RELEASE_ARM64_T8142 arm64
+kern.osversion: 25B78
+kern.version: Darwin Kernel Version 25.1.0: Mon Oct 20 19:34:03 PDT 2025; root:xnu-12377.41.6~2/RELEASE_ARM64_T8142
+kern.bootargs: 
+
+=== what iBoot says it booted ===
+  |   "effective-production-status-sep" = 1
+  |   "certificate-security-mode" = <01000000>
+  |   "certificate-production-status" = <01000000>
+  |   "effective-production-status-ap" = <01000000>
+  |   "effective-security-mode-ap" = <01000000>
+  |   "effective-security-mode-sep" = 1
+  |   "boot-manifest-hash" = <76fcccf0ab754dded78c89b0513c3ef3d88e6501379665b2ad40b4e6f49f5800bda6cb74769893bfd7ea1efe867f0ad5>
+  |   "boot-objects-path" = <"/D8C510DD-<redacted>/boot/76FCCCF0AB754DDED78C89B0513C3EF3D88E6501379665B2AD40B4E6F49F5800BDA6CB74769893BFD7EA1EFE867F0AD5">
+
+=== boot object manifests present ===
++-o boot-object-manifests  <class IOService, id 0x100000104, !registered, !matched, active, busy 0, retain 4>
+    {
+      "ibdt" = <e801f2ff030100008a1e000000000000>
+      "aubt" = <78c0f1ff03010000b134000000000000>
+      "exic" = <e801f2ff030100008a1e000000000000>
+      "logo" = <78c0f1ff03010000b134000000000000>
+      "siof" = <e801f2ff030100008a1e000000000000>
+      "msrf" = <e801f2ff030100008a1e000000000000>
+      "lpol" = <b8f6f1ff03010000d90a000000000000>
+      "sm3f" = <e801f2ff030100008a1e000000000000>
+      "gfxf" = <e801f2ff030100008a1e000000000000>
+      "gf1f" = <e801f2ff030100008a1e000000000000>
+      "dven" = <78c0f1ff03010000b134000000000000>
+      "sptm" = <e801f2ff030100008a1e000000000000>
+      "pmpf" = <e801f2ff030100008a1e000000000000>
+      "dcp2" = <e801f2ff030100008a1e000000000000>
+      "isys" = <e801f2ff030100008a1e000000000000>
+      "csys" = <e801f2ff030100008a1e000000000000>
+      "ciof" = <78c0f1ff03010000b134000000000000>
+      "aop2" = <e801f2ff030100008a1e000000000000>
+      "anef" = <e801f2ff030100008a1e000000000000>
+      "ispf" = <e801f2ff030100008a1e000000000000>
+      "AAPL,phandle" = <05000000>
+      "name" = <"boot-object-manifests">
+      "krnl" = <e801f2ff030100008a1e000000000000>
+      "mtpf" = <e801f2ff030100008a1e000000000000>
+      "tmuf" = <78c0f1ff03010000b134000000000000>
+      "bstc" = <e801f2ff030100008a1e000000000000>
+      "trst" = <e801f2ff030100008a1e000000000000>
+      "trxm" = <e801f2ff030100008a1e000000000000>
+      "dcpf" = <78c0f1ff03010000b134000000000000>
+      "avef" = <e801f2ff030100008a1e000000000000>
+      "aopf" = <e801f2ff030100008a1e000000000000>
+      "ibot" = <e801f2ff030100008a1e000000000000>
+      "extc" = <e801f2ff030100008a1e000000000000>
+      "ansf" = <78c0f1ff03010000b134000000000000>
+      "dtre" = <e801f2ff030100008a1e000000000000>
+      "excl" = <e801f2ff030100008a1e000000000000>
+    }
+    
