@@ -304,7 +304,7 @@ which.
 
     The reason it needs no name: it is *interior*. Measured on the
     BootKC this machine actually boots — sha256
-    `d457335f…d3214d`, 120,668,160 bytes — the nine segments are
+    `d457335f…3d214d`, 120,668,160 bytes — the nine segments are
     contiguous in both VMA and file offset, every one has
     `filesize == vmsize`, and six spans tile the file exactly:
 
@@ -594,6 +594,11 @@ scripts/
                                that actually panicked (see findings 14, 16).
   test-sptm-decode.py        — regression tests for the decoder and the
                                checked-in tables. 30 assertions, no hardware.
+  check-doc-tables.py        — re-derive every address, size and register
+                               offset the documentation quotes, straight from
+                               the kernelcache Mach-O and the ADT dumps, and
+                               fail on any disagreement. 63 checks. Skips
+                               whatever artifact is absent; --strict doesn't.
 
 ipsw/                        — IPSW download location (gitignored). Get the
                                UniversalMac_*.ipsw yourself from Apple.
