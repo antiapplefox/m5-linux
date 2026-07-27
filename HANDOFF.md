@@ -442,9 +442,11 @@ by itself (finding 19) — expected, not a mistake.
    absence of `aic-numdies` in the ADT rather than measures. Beyond
    that, only affinity, the per-IRQ config word and timestamping remain,
    none of which block a single-core boot.
-4. **`scripts/check-doc-tables.py`** — verify doc tables against the
-   artifact by hash on every run, so §3.3's failure mode cannot recur.
-   Cheap, and it would have caught today's bug.
+4. ~~`scripts/check-doc-tables.py`~~ **— done.** 63 checks, green. Run it
+   after touching any document that quotes a number; it re-derives them
+   from the kernelcache and the ADT dumps rather than trusting the
+   tables. It caught a wrong sha256 abbreviation in the README on its
+   first run. Extend it whenever you add a table.
 5. `docs/dispatch.md` follow-ups: recover the `__LATE_CONST` state
    machine transition table (32-byte descriptors: `+0x00 u8 next_state`
    (<23), `+0x08 ptr action`, `+0x10 u8 next_domain`, `+0x18 u64
@@ -453,8 +455,10 @@ by itself (finding 19) — expected, not a mistake.
 6. `docs/frame-types.md` follow-ups: recover the UAT state-object `type`
    enumeration; disassemble `acquire_uat_state_object` to pin
    `allowed_types`.
-7. **Delete `build/m1n1/build/m1n1.bootkc.macho`** — stale known-bad
-   artifact. (Deleting a build output is fine; §0.1 is about *sources*.)
+7. ~~Delete `build/m1n1/build/m1n1.bootkc.macho`~~ **— done.** It was a
+   stale known-bad build output (gitignored, so local only). If it
+   reappears, it is a rebuild, not the old one — check the mtime before
+   trusting anything you measure from it.
 
 ---
 
