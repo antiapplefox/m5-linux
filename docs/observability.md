@@ -121,8 +121,30 @@ memory that iBoot allocates and hands to DCP. Recovery paths, in order of
 tractability: (a) trace the surface allocation in iBoot's `display_dcp_*`
 path to see whether the backing address is a static constant or dynamically
 allocated; (b) recover it from `boot_args` `Video` at probe runtime (still
-gated on knowing `x0` at entry); (c) drive DCP ourselves (far harder). Next
-step is (a): disassemble around the `display_dcp_create_surface` call site.
+gated on knowing `x0` at entry); (c) drive DCP ourselves (far harder).
+
+**Update — (a) is answered: the surface base is runtime-obtained, not a
+static constant.** Using `scripts/iboot-xref.py` the `create_surface` /
+`send_swap` / `enable_normal_mode` strings resolve to a display function at
+file offset `0x11fbxx–0x120040` (the create_surface call is `bl 0x16d1e4` at
+`0x120030`). Disassembling the body with `scripts/iboot-dis.py` shows the
+surface backing base is computed at runtime: the function calls helpers
+(`bl 0x11c9b0`, `bl 0x0004dc`, `bl 0x000500`) to obtain a base into `x21`,
+then derives each plane as `add x4, x21, x25` (base + offset) in a loop — no
+immediate framebuffer address is baked in. So path (a) is a dead end for a
+*hardcodable* address; the address only exists at boot time.
+
+That collapses the plan onto **(b): read `boot_args->Video.v_baseAddr` at
+probe runtime**, which is gated on knowing the `boot_args` pointer at entry
+(the value in `x0`, still unverified — the first thing the brk/entry-context
+probes should pin down). The DCP finding is not wasted: it confirms the
+surface is ARGB8888 and that a live framebuffer exists for a probe to paint
+once we have its runtime base.
+
+Tools added this pass: `scripts/iboot-xref.py` (dependency-free ADRP/ADR/ADD
+xref finder — resolves string references to file offsets without needing the
+load base) and `scripts/iboot-dis.py` (address-correct region disassembler
+over llvm-mc, annotates BL and ADRP+ADD targets).
 
 ## Consequence for how we sequence work
 
