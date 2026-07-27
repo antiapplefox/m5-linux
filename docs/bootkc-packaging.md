@@ -443,3 +443,30 @@ not real KPI symbol stubs, so `kmutil` can only be driven in
 explicit-only mode (`-x`) — the collection contains the kernel and
 nothing else. That is the shape a minimal BootKC wants, but linking real
 kexts will need genuine stubs. Nothing built this way has been booted.
+
+### The checker validates against a known-good build
+
+`scripts/check-bootkc.py` was written purely from static RE of Apple's
+shipping kernelcache, before we had any way to produce a BootKC. It
+passes clean — all 22 invariants — on `build/bootkc/bootkc.macho`, an
+artifact produced by Apple's own packager:
+
+    ok    segments appear in the canonical BootKC VMA order
+    ok    all six role-span anchors are present
+    ok    LC_UNIXTHREAD pc lands inside __TEXT_BOOT_EXEC
+    ok    __DATA_SPTM vmsize is 0x54000
+    ok    __DATA_SPTM file contents are all zero
+    all invariants hold
+
+That is a genuine independent check on the *checker*: the invariants were
+derived from one artifact and now hold on a second, differently
+constructed one. Two of them are worth calling out. The entry point
+landing in `__TEXT_BOOT_EXEC` was inferred from Apple's image and is now
+confirmed to be what `kmutil` deliberately emits. And `__DATA_SPTM` being
+`0x54000` of file-resident zeros in *both* images says that region is
+sized by the monitor's interface, not by anything in the payload — so a
+BootKC of ours must reserve exactly that much, and need not fill it.
+
+The caveat on the last line of the checker's output still stands
+unchanged: this is shape, not acceptance. Only hardware can say whether
+iBoot loads it.

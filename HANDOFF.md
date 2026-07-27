@@ -256,7 +256,50 @@ flagged `boot-console`. Same core Apple has shipped since M1 — m1n1 and
 Linux both already drive it. Address translation is a flat offset:
 `physical = reg_base + 0x2_1000_0000`, measured not assumed.
 
-### 4.3 The KDK is probably NOT a blocker — unfinished thread, pick this up
+### 4.3 The KDK blocker is GONE — we can build BootKCs (finding 22)
+
+**Resolved the same day.** `scripts/build-bootkc-kmutil.sh` builds boot
+kernel collections with Apple's own `kmutil` on this machine, with no
+Apple KDK, no `sudo`, and no modification to the running system.
+
+Apple never published a release KDK for 25B78 — developer.apple.com has
+only the 26.1 betas `25B5062e` and `25B5057f`. Don't go looking again.
+
+The KDK requirement turned out to be a **directory probe**, not a
+signature or entitlement check. `kmutil`'s own `os_log` gives the whole
+answer (`log show --last 60s --predicate 'process == "kmutil"'` — use
+this, it is far more informative than stderr):
+
+    matching KDK not found in /Library/Developer/KDKs
+    <kdk> Dev Kit does not contain <kdk>/System/Library/Extensions/
+        System.kext/PlugIns/Libkern.kext/Libkern
+
+Layout, from strings in the binary: `Library/Developer/KDKs/`,
+`System/Library/CoreServices/SystemVersion.plist` (read for
+`ProductBuildVersion`), `System/Library/Kernels/`. All of it already
+ships in macOS — including `/System/Library/Kernels/kernel.release.t8142`,
+the exact 25B78 kernel for this SoC. The only genuinely missing pieces
+are the `System.kext` pseudo-kext executables. The script builds a shadow
+root of symlinks, drops a synthetic KDK into it, and passes `-R`.
+
+**What this bought us:** all fourteen `kc*` Image4 tags confirmed by
+construction, `kclo`/`kcep` confirmed a second way, and the §3.3 span
+partition proven to be a property of Apple's packager rather than an
+observation about one artifact. `__DATA_SPTM` comes out at `0x54000` —
+byte-identical to Apple's shipping BootKC. See README finding 22 and the
+tail of `docs/bootkc-packaging.md`.
+
+**Live caveat:** the pseudo-kext binaries are stand-ins, not real KPI
+symbol stubs, so only `-x` (explicit-only) collections build — kernel and
+nothing else. Adding real kexts fails with `'com.apple.driver.
+AppleXserveRAID' names a dependency on 'com.apple.kpi.bsd', which was not
+found`. If you need real kexts linked, that is the thread to pull:
+generate genuine KPI stubs from the kernel's export lists, or lift them
+from the beta KDK. For a *minimal* BootKC — which is the target — the
+current capability is already the right shape.
+
+### 4.3b Historical: what was tried before that worked
+
 
 `kmutil create` refused with *"Missing Developer Kit: As of macOS 13.0,
 you will need to install a KDK matching your build 25B78."* The user
@@ -287,21 +330,11 @@ Note the error says "**SDK or KDK**". Installed SDKs are
 `MacOSX26.2.sdk` (Dec 4 2025) and `MacOSX15.4.sdk`, from Command Line
 Tools; **no Xcode installed**. The 26.2 SDK does not match 25B78/26.1.
 
-**Next things to try, in order:**
-
-1. `--sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk`
-   explicitly, with `--allow-missing-kdk`. The check may be satisfied by
-   *either*, and passing it explicitly may bypass the version match.
-2. Add `-z / --no-authorization` and `-v`, and read the verbose log for
-   *where* the version comparison happens.
-3. Install the **beta KDK 25B5062e** and rename/patch its build string.
-   A KDK is a directory with an `Info.plist` carrying the build. OCLP
-   does exactly this kind of build-string relaxation. Legitimate — it is
-   the user's own machine and their own copy.
-4. Install Xcode 26.1 (not 26.2) for a matching SDK.
-
-**Most important: the validation experiment in §5 needs NO KDK at all.**
-Do not let the KDK thread block it.
+**Dead ends, recorded so nobody repeats them:** `--allow-missing-kdk`
+does not help (it routes to a *stricter* SDK check that also fails);
+passing `--sdk` explicitly does not help; `--kdk <path>` does not help
+(the KDK must be discovered under a root's `Library/Developer/KDKs`, not
+named directly). The working move was `-R <shadow root>`.
 
 ---
 
@@ -357,9 +390,12 @@ by itself (finding 19) — expected, not a mistake.
 
 ## 7. Open threads, roughly by value
 
-1. **Unblock `kmutil create`** — §4.3. Try `--sdk` explicitly first.
-2. **Run the §5 validation experiment.** Needs the user in 1TR. Highest
-   information-per-risk of anything on this list.
+1. **Run the §5 validation experiment.** Needs the user in 1TR. Highest
+   information-per-risk of anything on this list, and now that we can
+   build BootKCs (§4.3) it is the only thing between us and testing our
+   own artifact.
+2. **Real KPI symbol stubs**, so `kmutil` will link actual kexts — §4.3
+   live caveat. Not needed for a minimal BootKC.
 3. **AIC3 reverse engineering.** Started only.
    `com.apple.driver.AppleInterruptControllerV3` located in the
    kernelcache; register layout not yet extracted. Critical path.
