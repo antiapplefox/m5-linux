@@ -52,7 +52,43 @@ replacing Apple's `bti c` landing pad with a plain `nop` raised no
 Branch-Target fault at this stage — so a later `brk` fault is the `brk`, not
 BTI enforcement.
 
-**entry-brk — pending.**
+**entry-brk — 2026-07-27: does not boot, hangs.** Install confirmed
+(`coih` → `C24EDCA9…`). Booting SPTMTest did **not** reach macOS; the user
+observed a hang on the Apple logo. No panic/`.ips` artifact materialised on
+the subsequent Macintosh HD boot. `panicmedic-telemetry` byte 1 read `0x02`
+(spin left `0x05`, raw brk `0x0c` — the three reset classes differ). The
+`boot-breadcrumbs` ring shows the usual lpol/ibot cycles with **zero `krnl`
+handoffs**, but that buffer is cumulative across recent boots and is not
+cleanly attributable to this run, so it is not load-bearing here.
+
+**Interpretation (finding 28).** The decisive fact is the controlled pair:
+`entry-nop` and `entry-brk` are byte-for-byte identical except the single
+entry instruction, and they diverge — nop boots, brk does not. iBoot gates on
+the image hash (`coih`, set correctly for both) and does not interpret
+instruction semantics, so it loads both and jumps to the entry. The only
+stage that can turn those 4 bytes into different behaviour is the CPU
+*executing* the entry instruction. Therefore the entry instruction executes:
+nop falls through and boots; brk traps at the first kernel instruction —
+before XNU's panic machinery exists — and wedges with no recoverable log.
+
+This is the first evidence that our own instruction runs inside a valid
+BootKC on M5. It is the counterpart to finding 27: a *raw* object is refused
+before execution, a *structurally valid BootKC* is not. The structural gate
+appears crossed.
+
+**Confidence.** High that the entry executes, because it rests on the
+controlled nop/brk divergence, not on any single artifact. NOT yet a *direct*
+positive readout — there is no panic log or on-screen output, since the trap
+is too early to record. Converting inference → proof needs a probe that
+leaves an observable positive trace (the framebuffer channel, still gated on
+the `boot_args`/`x0` pointer at entry), or a distinguishable-by-design
+persistent side effect.
+
+**Next.** (a) Corroborate cheaply with `entry-spin` (a true in-place loop, no
+trap — a different failure micro-signature than brk). (b) Justified now:
+begin rung 4 — pack m1n1 as a BootKC (`pack-bootkc.py`) — since the gate that
+blocked it looks open. Recovering the entry `x0` (boot_args) serves both the
+framebuffer readout and m1n1's own hand-off.
 
 ## Reading
 
