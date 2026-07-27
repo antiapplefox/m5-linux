@@ -96,8 +96,10 @@ reversed from scratch. It doesn't: Apple ships
 `com.apple.driver.AppleInterruptControllerV3` unstripped (544 symbols,
 including the seven `getAIC*Offset` methods), and this board's own ADT node
 names every register offset and stride. The two sources agree, so the map is
-doubly sourced rather than inferred. What remains genuinely unknown is the
-IACK protocol and the IPI registers.
+doubly sourced rather than inferred. The IACK protocol and the IPI registers
+are recovered too. What remains unknown — interrupt affinity, the per-IRQ
+config word, timestamping — is off the critical path for taking an interrupt
+on a single core.
 
 ## CPU topology
 
