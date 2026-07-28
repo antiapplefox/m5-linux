@@ -90,6 +90,33 @@ bool sptm_present(void)
  * Boot Kernel Collection for iBoot to register it with SPTM in the
  * first place (see docs/sptm-research.md).
  */
+/*
+ * CALL-NUMBER ENCODING (from RE of dispatch_table_lookup and
+ * sptm_register_dispatch_table, 25F71 t8142):
+ *
+ * SPTM decodes the call number as
+ *
+ *   bits  0..31  call index
+ *   bits 32..35  table_id  (< 16)
+ *   bits 36..39  must be zero  (explicitly tested, panics otherwise)
+ *   bits 48..55  target domain (<= 4)
+ *
+ * and routes through dispatch_table[target_domain][table_id] (24-byte cells:
+ * +0 PAC-signed entry point, +8 permission bitmask tested as
+ * (perms >> caller_domain) & 1).
+ *
+ * SPTM_BOOT_HANDOFF and every other constant here is SPTM_PACK(0x0, idx),
+ * which now means target domain 0 == SPTM-rx. Linux occupies XNU's slot and
+ * so runs as caller domain 1 (BootKC-rx); SPTM registered table_id 0 during
+ * bootstrap with permissions 0x02 == 1 << 1, permitting exactly that caller.
+ * Encoding and permission therefore both check out statically — the
+ * remaining risk in this handoff is the image layout, not the call number.
+ *
+ * Two earlier comments here were wrong and are retracted: the shim does not
+ * have to register a dispatch table first (SPTM registers its own during
+ * bootstrap, before any OS kernel runs), and bits 48..55 are a target domain
+ * with an inclusive bound of 4, not an opaque selector bounded below 4.
+ */
 int __init sptm_boot_handoff(void)
 {
 	u64 ret;
@@ -183,9 +210,37 @@ struct sptm_uat_state *sptm_uat_state_for(struct mm_struct *mm)
  * if the first UAT call after allocating the backing page succeeds
  * without prior init, we can drop this step entirely.
  *
- * TODO(impl): step 2 — the numeric value of SPTM_FRAME_XNU_UAT_STATE
- * (the right frame type to retype TO) is not yet pinned. The enum name
- * is XNU_UAT_STATE per SPTM-side strings; the numeric value is unknown.
+ * CORRECTION (step 2): there is no XNU_UAT_STATE frame type. The full
+ * 66-entry frame-type table has now been recovered from SPTM's
+ * type_id_to_string array (see asm/sptm.h) and contains no such entry —
+ * the earlier scaffold assumed one existed based on the `uat_state_*`
+ * symbol names, which are function names, not type names.
+ *
+ * What the firmware actually does, per the stringified assert operands in
+ * SPTM's uat_validation.c (25F71 t8142, strings @ file 0x050cd..0x051b6):
+ *
+ *   acquire_uat_state_object(state_object_handle, offset):
+ *     - bounds-checks `offset` against `uat_instance->state_object_size`
+ *     - resolves the object via `*iommu_frame_tsd(state_object_handle)`
+ *     - checks `state_object->type` against an `allowed_types` set
+ *     - checks `&state_object->current_state` == `expected_state`,
+ *       where the observed state constant is UAT_STATE_LOCKED
+ *   ...paired with release_uat_state_object().
+ *
+ * So a UAT state object is not a frame type at all: it lives in the
+ * type-specific data of an IOMMU-class frame, carries its own separate
+ * `type` enumeration ("%d is not a valid UAT state object type when
+ * getting TTBR%d"), and has a lock state machine around access.
+ *
+ * TODO(impl): step 2 is therefore "retype the backing page into the
+ * IOMMU class so it has a frame TSD", not "retype to XNU_UAT_STATE".
+ * The most likely target is SPTM_FRAME_XNU_IOMMU (24 on 25F71) —
+ * UNVERIFIED, inferred from iommu_frame_tsd(). Confirm by disassembling
+ * acquire_uat_state_object and reading its allowed_types set before
+ * relying on this.
+ *
+ * TODO(re): recover the UAT-state-object `type` enumeration the same way
+ * the frame-type table was recovered — look for its own name array.
  */
 int sptm_uat_init_state(struct mm_struct *mm)
 {
@@ -283,10 +338,19 @@ int sptm_retype(phys_addr_t paddr, enum sptm_frame_type from,
 	 * `retype_params_U.raw_U` which is a verified-pointer wrapper used
 	 * elsewhere; the actual handler reads paddr/new/old as separate args.
 	 *
-	 * Note: SPTM_FRAME_* enum values are NOT directly the values SPTM
-	 * uses. The 0x42 bound suggests SPTM has ~66 distinct frame-type
-	 * values. The mapping between our enum order and SPTM's numeric
-	 * values is TODO from hardware/caller-side observation.
+	 * RESOLVED: the numeric frame-type values are now pinned. They come
+	 * from the `const char *` array SPTM's type_id_to_string() indexes
+	 * (25F71 t8142: __DATA_CONST,__const @ vm 0xfffffff027019578); the
+	 * array index is the ID. 66 entries, which is exactly the `< 0x42`
+	 * bound observed here. See enum sptm_frame_type in asm/sptm.h and
+	 * analysis/sptm/frame-types-25F71.csv.
+	 *
+	 * CAUTION: those IDs are pinned to 25F71 and shift between macOS
+	 * releases (26.2 had 64 types; two were inserted mid-table for 26.5).
+	 * A stale ID is still a valid ID, so SPTM will not reject it — it
+	 * will retype the page to the wrong type, silently. Any bring-up
+	 * against a firmware other than 25F71 must re-derive the mapping
+	 * with analysis/sptm/extract-frame-types.py first.
 	 */
 	return (int)sptm_call(SPTM_CALL_RETYPE, (u64)paddr, (u64)to, (u64)from, 0);
 }
@@ -348,29 +412,25 @@ phys_addr_t sptm_uat_get_root_table_paddr(struct mm_struct *mm, u16 asid)
 				      sptm_state_arg(mm), asid, 0, 0);
 }
 
-void sptm_broadcast_tlbi_all(void)
-{
-	/* TODO(label): the precise (subsys, idx) for sptm_broadcast_tlbi is
-	 * not yet pinned. The most likely candidates are in subsys 0 with
-	 * idxs around 0x14 or 0x2d (the `ml_set_interrupts_enabled_with_debug`
-	 * cluster — TLBI is often paired with IRQ-disable). Verify by reading
-	 * XNU's pmap_arm tlb_flush_*. */
-	pr_warn_once("sptm: broadcast_tlbi_all stub — not yet implemented\n");
-}
-
-void sptm_broadcast_tlbi_asid(u16 asid)
-{
-	/* TODO(label): same as above; ASID-scoped TLBI. */
-	pr_warn_once("sptm: broadcast_tlbi_asid stub — not yet implemented\n");
-	(void)asid;
-}
-
-void sptm_broadcast_tlbi_va(unsigned long va, u16 asid)
-{
-	/* TODO(label): VA+ASID TLBI. */
-	pr_warn_once("sptm: broadcast_tlbi_va stub — not yet implemented\n");
-	(void)va; (void)asid;
-}
+/*
+ * TLB invalidation is intentionally absent from this file.
+ *
+ * Earlier scaffold revisions had sptm_broadcast_tlbi_{all,asid,va}() stubs on
+ * the theory that SPTM owns TLBI the way it owns PT writes, and the port-scope
+ * doc budgeted ~100 LoC to reroute arch/arm64/include/asm/tlbflush.h through
+ * them. That model was wrong. There is no TLBI call in SPTM's dispatch table,
+ * and the governed OS issues TLBI natively:
+ *
+ *   finding 30 — a scan of the 25B78/t8142 BootKC (build/bootkc, the real M5
+ *   target firmware) found 25 native `tlbi` instructions in XNU's __TEXT_EXEC
+ *   (VMALLE1IS/OS, VALE1IS, VAE1OS, RVAE1IS) versus only 2 GENTERs. If SPTM
+ *   required a hypercall for TLB invalidation those `tlbi` would not be there.
+ *
+ * So Linux keeps its stock arm64 flush_tlb_* path unchanged. The only SPTM
+ * coupling is the pending-TLBI obligation a PT-mutating call can create
+ * (VIOLATION_POSSIBLE_PENDING_TLBI); Linux discharges it with the same native
+ * TLBI+DSB it already issues after a pte update. Nothing to wrap here.
+ */
 
 int sptm_switch_root(struct mm_struct *mm, phys_addr_t new_root, u16 asid)
 {

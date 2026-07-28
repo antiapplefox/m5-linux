@@ -1,97 +1,124 @@
 From: m5-linux project
-Subject: [PATCH 4/N] sptm: Draft XNU-shim boot-handoff entry for M4/M5
+Subject: [PATCH 0004] sptm: XNU-shim boot-handoff entry for M4/M5
 
-DRAFT / SCAFFOLD — does not yet boot Linux. This adds the m1n1-side entry
-mechanism for the single boot-time SPTM call, reverse-engineered from the
-XNU kernelcache (see docs/sptm-research.md). It isolates the genuine open
-questions so each can be tested on hardware independently.
+DRAFT / SCAFFOLD -- this does not boot Linux, and on current hardware it
+is expected to FAULT rather than return. See the block comment in
+sptm_boot_handoff() for why that is the intended outcome right now.
 
-Key facts this encodes (all verified by static RE of Mac16,1 kernelcache):
+Adds the m1n1-side entry mechanism for the single boot-time SPTM call.
+Everything below is from static RE of the SPTM binary and the XNU
+kernelcache (docs/sptm-research.md, docs/dispatch.md).
+
+What is established:
   * SPTM runs at GL2, resident, installed by iBoot BEFORE m1n1 runs.
-  * XNU reaches it with `mov x16, #<callnum>; genter`. The "udf #0 / magic
-    0x00201420" seen in disassembly IS Apple's GENTER instruction — the same
-    encoding m1n1 already uses in gxf_asm.S. It is NOT an undefined insn.
-  * The one boot-time call is (subsys=0, idx=0xf), issued right after
-    `msr vbar_el1`, via a raw genter (no pre/post hooks, no currentg guard).
+  * XNU reaches it with `mov x16, #<callnum>; genter`. The word
+    0x00201420 that disassembles as "udf #0" IS Apple's GENTER -- the
+    same encoding m1n1 already uses in gxf_asm.S.
+  * The boot-time call is table_id 0, index 0xf, targeting domain 0.
+  * The call-number encoding is now verified against the dispatcher's own
+    bounds checks:
+        bits  0..31  call index
+        bits 32..35  table_id       (< 16)
+        bits 36..39  must be zero
+        bits 40..47  uncharacterised
+        bits 48..55  target domain  (<= 4)
+  * Domain numbering: 0 SPTM-rx, 1 BootKC-rx, 2 TXM-rx, 3 unnamed,
+    4 SPTM-rx, 5 = poison. Linux takes XNU's slot, so it runs as domain 1.
+  * dispatch_table[0][0] was registered with permission mask 0x02, i.e.
+    (1 << 1). Only a domain-1 caller may make this call.
 
-What is deliberately DIFFERENT from m1n1's existing gxf path: we must NOT run
-_gxf_init(). That repoints GXF_ENTER_EL1 at m1n1's own GL2 vectors. The shim
-must genter into SPTM's *pre-existing* GXF_ENTER handler, so it issues a bare
-genter and relies on iBoot/SPTM having already enabled GXF.
+That last point turns a previous open question into a hard precondition:
+a non-BootKC image is NOT permitted past this call. m1n1 must first be
+packaged as a signed, SPTM-aware Boot Kernel Collection
+(docs/bootkc-packaging.md), which is not done. Until then the GENTER is
+expected to take VIOLATION_ILLEGAL_DISPATCH_PERMISSION or _DOMAIN.
 
-OPEN QUESTIONS (marked XXX in code; need SPTM binary RE or hardware):
-  1. Pre-state SPTM validates: it expects EL2 + MMU enabled; m1n1's handoff
-     runs after mmu_shutdown() (MMU off). Ordering vs. mmu_shutdown is a guess.
-  2. Whether a non-XNU boot object is permitted to proceed past this call.
-  3. Whether further calls (gen3dart init, retype, ...) are required first.
+Deliberately DIFFERENT from m1n1's existing gxf path: we must NOT run
+_gxf_init(). That repoints GXF_ENTER_EL1 at m1n1's own GL2 vectors. The
+shim issues a bare genter into SPTM's pre-existing handler.
 
---- /dev/null
-+++ b/src/sptm_asm.S
-@@
-+/* SPDX-License-Identifier: MIT */
-+/*
-+ * SPTM (Secure Page Table Monitor) call stub for M4/M5.
-+ *
-+ * Reuses the GENTER encoding from gxf_asm.S. Unlike gl2_call(), this does NOT
-+ * install m1n1's GL vectors; the genter dispatches into SPTM's resident GL2
-+ * handler (set up by iBoot). SPTM does its work at GL2 and gexits back to the
-+ * instruction following genter, so from the caller this returns like a call.
-+ */
-+#include "cpu_regs.h"
-+
-+#define genter .long 0x00201420
-+
-+.globl sptm_call
-+.type sptm_call, @function
-+sptm_call:
-+    /* x0 = packed call number (subsys << 32 | idx)
-+     * x1..x4 -> SPTM argument registers x0..x3
-+     * call number goes in x16, mirroring the XNU stubs. */
-+    mov x16, x0
-+    mov x0, x1
-+    mov x1, x2
-+    mov x2, x3
-+    mov x3, x4
-+    genter
-+    ret
+Superseded: an earlier revision defined
+    #define SPTM_CALL(subsys, idx) (((u64)(subsys) << 32) | (u32)(idx))
+which modelled bits 32..63 as one "subsystem" field and had no notion of
+a target domain. It is removed rather than aliased, because any value it
+produced with subsys > 0xf is now a malformed call.
 
---- /dev/null
-+++ b/src/sptm.h
-@@
-+/* SPDX-License-Identifier: MIT */
-+#ifndef __SPTM_H__
-+#define __SPTM_H__
-+
-+#include "types.h"
-+
-+/* Pack an SPTM call number: subsystem in the upper 32 bits, index in lower. */
-+#define SPTM_CALL(subsys, idx) (((u64)(subsys) << 32) | (u32)(idx))
-+
-+/* The single boot-time handoff call XNU makes after setting VBAR_EL1. */
-+#define SPTM_BOOT_HANDOFF SPTM_CALL(0x0, 0xf)
-+
-+/* Raw SPTM call: genter into the resident GL2 monitor. */
-+u64 sptm_call(u64 callnum, u64 a, u64 b, u64 c, u64 d);
-+
-+/* True on SoCs that ship SPTM (M4 and later). */
-+bool soc_has_sptm(void);
-+
-+/* Issue the boot handoff. No-op (returns 0) on pre-SPTM SoCs. */
-+int sptm_boot_handoff(void);
-+
-+#endif
+Remaining unknowns, in the order they would bite:
+  1. The exact pre-state SPTM samples. XNU issues this at EL1 with the
+     MMU on, right after `msr vbar_el1`; we match the ordering.
+  2. Whether further calls (gen3dart init, retype of the Linux image's
+     frames) are required before the next stage may execute. The dispatch
+     and transition tables live in __LATE_CONST and are zero on disk, so
+     this cannot be settled statically.
+  3. What the return value means. Treated as opaque.
 
+When it faults, decode the panic with:
+    scripts/sptm-decode.py --build <build> '<panic text>'
+Violation codes shift mid-table between macOS releases, so passing the
+wrong --build yields a wrong but entirely plausible name.
+
+Generated from m1n1 upstream 2ea75b6 by scripts/apply-m1n1-patches.py.
+Do not hand-edit: edit the applier and regenerate.
+
+diff --git a/Makefile b/Makefile
+index 1ee603e..d32d1de 100644
+--- a/Makefile
++++ b/Makefile
+@@ -143,6 +143,7 @@ OBJECTS := \
+ 	fb.o font.o font_retina.o \
+ 	firmware.o \
+ 	gxf.o gxf_asm.o \
++	sptm.o sptm_asm.o \
+ 	heapblock.o \
+ 	hv.o hv_vm.o hv_exc.o hv_vuart.o hv_wdt.o hv_asm.o hv_aic.o hv_virtio.o \
+ 	i2c.o \
+diff --git a/src/main.c b/src/main.c
+index d4e828c..053223a 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -22,6 +22,7 @@
+ #include "pmgr.h"
+ #include "sep.h"
+ #include "smp.h"
++#include "sptm.h"
+ #include "string.h"
+ #include "tps6598x.h"
+ #include "uart.h"
+@@ -193,6 +194,13 @@ void m1n1_main(void)
+ 
+     printf("Preparing to run next stage at %p...\n", next_stage.entry);
+ 
++    /* m5-linux: SPTM XNU-shim */
++    /* M4+: satisfy SPTM boot protocol before leaving m1n1. Runs while
++     * MMU is still on (XNU's pattern); m1n1 then proceeds to its own
++     * shutdowns and jumps to Linux. */
++    if (sptm_boot_handoff() < 0)
++        panic("SPTM boot handoff failed\n");
++
+     nvme_shutdown();
+     exception_shutdown();
+ #ifndef BRINGUP
+diff --git a/src/sptm.c b/src/sptm.c
+new file mode 100644
+index 0000000..1481c88
 --- /dev/null
 +++ b/src/sptm.c
-@@
+@@ -0,0 +1,90 @@
 +/* SPDX-License-Identifier: MIT */
++/* m5-linux: SPTM XNU-shim implementation */
 +#include "sptm.h"
 +#include "soc.h"
 +#include "utils.h"
 +
 +bool soc_has_sptm(void)
 +{
-+    /* SPTM was introduced with M4. Every M4/M5 SoC ships it. */
++    /* Deliberately narrower than "has SPTM". M1 base (t8103) is the only
++     * Apple Silicon Mac chip with no SPTM payload at all, but M2 and M3
++     * ship one too on macOS 26.x. They are excluded here because Asahi
++     * already boots them through the pre-SPTM path against the firmware
++     * versions it pins, and routing them through an untested GENTER would
++     * regress working hardware. This list is "chips that have no other
++     * way in", not "chips that have SPTM". */
 +    switch (chip_id) {
 +        case T8132:             /* M4 */
 +        case T6040:             /* M4 Pro */
@@ -110,39 +137,177 @@ OPEN QUESTIONS (marked XXX in code; need SPTM binary RE or hardware):
 +    if (!soc_has_sptm())
 +        return 0; /* pre-M4: no SPTM, nothing to do */
 +
-+    /* XXX OPEN(1): SPTM expects EL2 + MMU enabled here. The m1n1 handoff in
-+     * main.c currently runs after mmu_shutdown(). The exact pre-state SPTM
-+     * validates is unknown (needs SPTM binary RE). For now we issue the call
-+     * before the shutdowns; revisit once the validated pre-state is known. */
++    /* When this runs, iBoot has already driven SPTM through
++     * sptm_bootstrap_{early,tlbi,late,finalize} and set the
++     * enforce_after stage bit (0x800) in the global stage register at
++     * SPTM's __DATA. SPTM is in full enforcement; the OS-side
++     * responsibility is just this single GENTER, parameterless from the
++     * caller's perspective. The call routes (in SPTM, T8132 26.5) through
++     * gxf_entry_el1 dispatcher (0x..a454c) -> type-0 raw-x16 dispatcher
++     * (0x..ec944) -> dispatch_state_machine(class=2, evt=0xf). */
 +    if (!supports_gxf()) {
 +        printf("SPTM: GXF not supported on this CPU?! aborting handoff\n");
 +        return -1;
 +    }
 +
-+    printf("SPTM: issuing boot handoff call (0x0:0xf) via genter...\n");
-+    u64 ret = sptm_call(SPTM_BOOT_HANDOFF, 0, 0, 0, 0);
-+    printf("SPTM: boot handoff returned 0x%lx\n", ret);
++    /* THE PRECONDITION THIS CANNOT CHECK, AND WHY IT WILL FAIL TODAY.
++     *
++     * SPTM registered dispatch_table[0][0] with permission mask 0x02, i.e.
++     * (1 << 1): a caller in domain 1 (BootKC-rx) and nobody else may make
++     * this call. The caller's domain is not something the caller asserts —
++     * SPTM derives it from which loaded region the caller is executing in,
++     * and it lives in SPTM's own per-CPU context block, unreadable from
++     * EL1/EL2. So there is no runtime check we can insert here.
++     *
++     * Concretely: unless m1n1 was loaded by iBoot as a signed, SPTM-aware
++     * Boot Kernel Collection, we are NOT domain 1, and this GENTER will
++     * take VIOLATION_ILLEGAL_DISPATCH_PERMISSION (or _DOMAIN) rather than
++     * returning. That packaging does not exist yet — see
++     * docs/bootkc-packaging.md. This code is therefore expected to fault
++     * on first contact with hardware; it is here so that the fault is a
++     * specific, decodable one.
++     *
++     * When it does fault, feed the panic string to:
++     *     scripts/sptm-decode.py --build <build> '<panic text>'
++     * and pass the --build that matches the machine's firmware. Violation
++     * codes shift mid-table between macOS releases, so decoding against
++     * the wrong build yields a wrong but entirely plausible name. */
++    printf("SPTM: boot handoff: call %016lx (domain %d, table 0, idx 0xf)\n",
++           (u64)SPTM_BOOT_HANDOFF, SPTM_DOMAIN_SPTM);
++    printf("SPTM: requires caller domain %d; not verifiable from here\n",
++           SPTM_DOMAIN_SELF);
 +
-+    /* XXX OPEN(2,3): whether a non-XNU boot object may proceed past this, and
-+     * whether further calls (gen3dart init / retype / ...) are required before
-+     * Linux can run, is unverified. */
++    u64 ret = sptm_call(SPTM_BOOT_HANDOFF, 0, 0, 0, 0);
++
++    /* Reaching this line at all is itself the headline result: it would
++     * mean SPTM accepted us as domain 1. */
++    printf("SPTM: boot handoff RETURNED 0x%lx\n", ret);
++
++    /* TODO(hardware): the remaining unknowns, in the order they would bite.
++     *  1. Pre-state. XNU issues this with the MMU on, at EL1, immediately
++     *     after `msr vbar_el1`. We match the ordering (before m1n1's
++     *     shutdowns) but not necessarily every register SPTM samples.
++     *  2. Whether further calls (gen3dart init, retype of the Linux image's
++     *     frames) are required before the next stage may execute. The
++     *     dispatch and transition tables live in __LATE_CONST and are zero
++     *     on disk, so this cannot be settled statically.
++     *  3. What, if anything, the return value means. Treated as opaque. */
 +    return 0;
 +}
-
---- a/src/main.c
-+++ b/src/main.c
-@@ ... (in the next-stage handoff, after "Preparing to run next stage") ...
-+    /* M4+: satisfy the SPTM boot protocol before leaving m1n1. DRAFT — see
-+     * sptm.c. Issued before the shutdowns because XNU makes it with MMU on;
-+     * ordering is an open question. */
-+    if (sptm_boot_handoff() < 0)
-+        panic("SPTM boot handoff failed\n");
+diff --git a/src/sptm.h b/src/sptm.h
+new file mode 100644
+index 0000000..aff4452
+--- /dev/null
++++ b/src/sptm.h
+@@ -0,0 +1,70 @@
++/* SPDX-License-Identifier: MIT */
++/* m5-linux: SPTM XNU-shim — boot-handoff entry for M4/M5 */
++#ifndef __SPTM_H__
++#define __SPTM_H__
 +
-     nvme_shutdown();
-     exception_shutdown();
-
---- a/Makefile
-+++ b/Makefile
-@@ ... (in OBJECTS, near gxf.o gxf_asm.o) ...
- 	gxf.o gxf_asm.o \
-+	sptm.o sptm_asm.o \
++#include "types.h"
++
++/*
++ * CALL-NUMBER ENCODING
++ * --------------------
++ * Verified against the dispatcher's own bounds checks in the SPTM binary
++ * (see docs/dispatch.md). The value SPTM reads from x16 is:
++ *
++ *   bits  0..31   call index within the table
++ *   bits 32..35   table_id                  (bounded < 16)
++ *   bits 36..39   MUST BE ZERO              (SPTM panics otherwise)
++ *   bits 40..47   role not yet characterised (leave zero)
++ *   bits 48..55   TARGET DOMAIN             (bounded <= 4, note: not < 4)
++ *
++ * The dispatcher then indexes dispatch_table[target_domain][table_id] and
++ * requires bit `caller_domain` to be set in that cell's permission mask.
++ *
++ * An earlier revision of this patch modelled bits 32..63 as a single
++ * "subsystem" field and had no notion of a target domain. That was wrong;
++ * SPTM_CALL() has been removed rather than kept as an alias, because any
++ * value it produced with subsys > 0xf would now be a malformed call.
++ */
++#define SPTM_PACK_FULL(target, table_id, idx)                                  \
++    (((u64)(target) << 48) | ((u64)(table_id) << 32) | (u32)(idx))
++
++/* Calls into SPTM proper — the only kind the shim makes today. */
++#define SPTM_PACK(table_id, idx) SPTM_PACK_FULL(SPTM_DOMAIN_SPTM, table_id, idx)
++
++/*
++ * DOMAIN NUMBERING
++ * ----------------
++ * Recovered from the `const char *` region-name array that
++ * sptm_register_dispatch_table() indexes by domain number.
++ */
++#define SPTM_DOMAIN_SPTM     0  /* SPTM-rx                                  */
++#define SPTM_DOMAIN_BOOTKC   1  /* BootKC-rx — XNU's slot; ours if packaged */
++#define SPTM_DOMAIN_TXM      2  /* TXM-rx                                   */
++#define SPTM_DOMAIN_UNNAMED  3  /* no text region; special-cased            */
++#define SPTM_DOMAIN_SPTM_ALT 4  /* second SPTM-rx region                    */
++#define SPTM_DOMAIN_NONE     5  /* poison, written on SPTM fault paths      */
++
++/* The domain the caller executes as, if it was loaded as a BootKC. */
++#define SPTM_DOMAIN_SELF     SPTM_DOMAIN_BOOTKC
++
++/*
++ * The single boot-time handoff call XNU makes after setting VBAR_EL1:
++ * table_id 0, index 0xf, targeting SPTM itself.
++ *
++ * SPTM's bootstrap registers dispatch_table[0][0] with permission mask
++ * 0x02 == (1 << SPTM_DOMAIN_BOOTKC). Domain 1 is therefore the ONLY domain
++ * permitted to make this call — see the note in sptm_boot_handoff().
++ */
++#define SPTM_BOOT_HANDOFF SPTM_PACK(0x0, 0xf)
++
++/* Raw SPTM call: GENTER into the resident GL2 monitor. */
++u64 sptm_call(u64 callnum, u64 a, u64 b, u64 c, u64 d);
++
++/* True on SoCs this shim targets. See the comment on the definition —
++ * "ships SPTM" and "this shim handles it" are not the same set. */
++bool soc_has_sptm(void);
++
++/* Issue the boot handoff. No-op (returns 0) on pre-SPTM SoCs. */
++int sptm_boot_handoff(void);
++
++#endif
+diff --git a/src/sptm_asm.S b/src/sptm_asm.S
+new file mode 100644
+index 0000000..f082851
+--- /dev/null
++++ b/src/sptm_asm.S
+@@ -0,0 +1,35 @@
++/* SPDX-License-Identifier: MIT */
++/*
++ * SPTM (Secure Page Table Monitor) call stub for M4/M5.
++ *
++ * The trap word 0x00201420 the SPTM disassembly calls "udf #0" is actually
++ * Apple's GENTER instruction — the same encoding m1n1 already uses for its
++ * own GXF/hypervisor path (see gxf_asm.S). On M4+ systems, SPTM has been
++ * loaded and bootstrapped by iBoot before m1n1 runs; SPTM's resident GL2
++ * entry handler is installed at GXF_ENTER_EL1. A bare GENTER from EL1
++ * dispatches into SPTM's handler — DO NOT call _gxf_init() before this,
++ * since that would repoint GXF_ENTER at m1n1's own GL2 vectors and break
++ * SPTM dispatch.
++ */
++/* m5-linux: SPTM XNU-shim */
++
++#define genter .long 0x00201420
++
++.globl sptm_call
++.type sptm_call, @function
++sptm_call:
++    /* x0 = packed call number — build it with SPTM_PACK()/SPTM_PACK_FULL(),
++     *      never by hand; the field layout is in sptm.h.
++     * x1..x4 -> SPTM argument registers x0..x3
++     * Call number goes in x16, matching the XNU stub convention.
++     * SPTM does its work at GL2 and GEXITs back; this returns like a call.
++     *
++     * No return-value marshalling: SPTM leaves its result in x0, which is
++     * already this function's return register. */
++    mov x16, x0
++    mov x0, x1
++    mov x1, x2
++    mov x2, x3
++    mov x3, x4
++    genter
++    ret

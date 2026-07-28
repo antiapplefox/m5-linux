@@ -1,0 +1,23 @@
+# probe-spin outcome, 2026-07-27
+
+User-observed: black screen -> Apple logo ~3s -> black -> repeat. Boot loop.
+Exited by booting Macintosh HD manually.
+
+## panicmedic-telemetry event counter
+before probe (16:04 baseline session): byte[1] = 0x01
+after probe:                            byte[1] = 0x05
+
+## boot-breadcrumbs (4CC decoded: 6c706f6c=lpol, 69626f74=ibot)
+3000d(6c706f6c) 30010 3000f(69626f74) 3000c(69626f74) 40270003 4027001c 40029 3000d(69626f74) 30010 
+<DONE> <COMMIT> <BOOT> 20022 20028(1) 1d001d(1) 3000f(6c706f6c) 3000c(6c706f6c) 3000d(6c706f6c) 3001
+0 3000f(69626f74) 3000c(69626f74) 40270003 4027001c 40029 3000d(69626f74) 30010 <DONE> <COMMIT> <BOO
+T> 20022 20028(1) 1d001d(1) 3000f(6c706f6c) 3000c(6c706f6c) 3000d(6c706f6c) 30010 3000f(69626f74) 30
+00c(69626f74) 40270003 4027001c 40029 3000d(69626f74) 30010 <DONE> <COMMIT> <BOOT> 20022 20028(1) 1d
+001d(1) 3000f(6c706f6c) 3000c(6c706f6c) 3000d(6c706f6c) 30010 3000f(69626f74) 3000c(69626f74) 402700
+03 4027001c 40029 3000d(69626f74) 30010 <DONE> <COMMIT> <BOOT> 20022 20028(1) 1d001d(1) 3000f(6c706f
+6c) 3000c(6c706f6c) 3000d(6c706f6c) 30010 3000f(69626f74) 3000c(69626f74) 40270003 4027001c 40029 30
+00d(69626f74) 30010 <DONE> <COMMIT> <BOOT> 20022 20028(1) 1d001d(1) 3000f(6c706f6c) 3000c(6c706f6c) 
+3000d(6c706f6c) 30010 3000f(69626f74) 3000c(69626f74) 40270003 4027001c 40029 3000d(69626f74) 30010 
+<DONE> <COMMIT> 
+
+## DiagnosticReports panic artifacts

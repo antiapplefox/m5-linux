@@ -34,7 +34,9 @@ Plus two small one-line edits (handled by the apply script):
 
 - Verify argument layout for each call against XNU's caller-side context
   in `pmap_arm.c` — `analysis/sptm/sptm-subsys0-labels.csv` is the index
-- `broadcast_tlbi_*` — exact `(subsys, idx)` not yet pinned
+- ~~`broadcast_tlbi_*`~~ — RESOLVED (finding 30): there is no SPTM TLBI call;
+  the OS issues native `tlbi`. The wrappers were removed and `tlbflush.h` stays
+  stock. See the TLB-invalidation note in `arch/arm64/mm/sptm.c`.
 - Frame-type enum **numeric** values (names are confirmed from SPTM
   binary strings; values are not directly exposed in the binary and need
   XNU caller-side extraction)
