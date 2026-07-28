@@ -460,10 +460,23 @@ struct sptm_uat_state *sptm_uat_state_for(struct mm_struct *mm);
 /* Get a state object's root-table paddr for a given ASID. */
 phys_addr_t sptm_uat_get_root_table_paddr(struct mm_struct *mm, u16 asid);
 
-/* TLB invalidation — replaces direct TLBI from EL1. */
-void sptm_broadcast_tlbi_all(void);
-void sptm_broadcast_tlbi_asid(u16 asid);
-void sptm_broadcast_tlbi_va(unsigned long va, u16 asid);
+/*
+ * TLB invalidation: NONE. There is deliberately no sptm_broadcast_tlbi()
+ * wrapper — SPTM does not trap or mediate TLBI, and there is no TLBI call in
+ * the dispatch table (subsys 0 has no such idx; issue_tlbi_by_addr/by_asid are
+ * SPTM-internal helpers). The OS invalidates the TLB with native EL1 `tlbi`
+ * instructions exactly as on any other arm64 SoC.
+ *
+ * Evidence (finding 30): XNU's own __TEXT_EXEC in the 25B78/t8142 BootKC
+ * contains 25 native `tlbi` instructions (VMALLE1IS/OS, VALE1IS, VAE1OS,
+ * RVAE1IS, ...) against only 2 GENTERs — the governed OS issues TLBI directly.
+ *
+ * SPTM's only TLB coupling is a *pending-TLBI obligation*: a PT-mutating call
+ * (retype / map_page / unmap_table) can leave the affected VA/ASID needing
+ * invalidation, guarded by VIOLATION_POSSIBLE_PENDING_TLBI. Linux already
+ * satisfies this — its flush_tlb_* runs after the pte change. So Linux's
+ * arch/arm64/include/asm/tlbflush.h needs NO SPTM rerouting; leave it native.
+ */
 
 /* Switch the active page-table root (TTBR1/TTBR0). Replaces direct msr ttbr*. */
 int sptm_switch_root(struct mm_struct *mm, phys_addr_t new_root, u16 asid);

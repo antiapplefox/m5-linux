@@ -412,29 +412,25 @@ phys_addr_t sptm_uat_get_root_table_paddr(struct mm_struct *mm, u16 asid)
 				      sptm_state_arg(mm), asid, 0, 0);
 }
 
-void sptm_broadcast_tlbi_all(void)
-{
-	/* TODO(label): the precise (subsys, idx) for sptm_broadcast_tlbi is
-	 * not yet pinned. The most likely candidates are in subsys 0 with
-	 * idxs around 0x14 or 0x2d (the `ml_set_interrupts_enabled_with_debug`
-	 * cluster — TLBI is often paired with IRQ-disable). Verify by reading
-	 * XNU's pmap_arm tlb_flush_*. */
-	pr_warn_once("sptm: broadcast_tlbi_all stub — not yet implemented\n");
-}
-
-void sptm_broadcast_tlbi_asid(u16 asid)
-{
-	/* TODO(label): same as above; ASID-scoped TLBI. */
-	pr_warn_once("sptm: broadcast_tlbi_asid stub — not yet implemented\n");
-	(void)asid;
-}
-
-void sptm_broadcast_tlbi_va(unsigned long va, u16 asid)
-{
-	/* TODO(label): VA+ASID TLBI. */
-	pr_warn_once("sptm: broadcast_tlbi_va stub — not yet implemented\n");
-	(void)va; (void)asid;
-}
+/*
+ * TLB invalidation is intentionally absent from this file.
+ *
+ * Earlier scaffold revisions had sptm_broadcast_tlbi_{all,asid,va}() stubs on
+ * the theory that SPTM owns TLBI the way it owns PT writes, and the port-scope
+ * doc budgeted ~100 LoC to reroute arch/arm64/include/asm/tlbflush.h through
+ * them. That model was wrong. There is no TLBI call in SPTM's dispatch table,
+ * and the governed OS issues TLBI natively:
+ *
+ *   finding 30 — a scan of the 25B78/t8142 BootKC (build/bootkc, the real M5
+ *   target firmware) found 25 native `tlbi` instructions in XNU's __TEXT_EXEC
+ *   (VMALLE1IS/OS, VALE1IS, VAE1OS, RVAE1IS) versus only 2 GENTERs. If SPTM
+ *   required a hypercall for TLB invalidation those `tlbi` would not be there.
+ *
+ * So Linux keeps its stock arm64 flush_tlb_* path unchanged. The only SPTM
+ * coupling is the pending-TLBI obligation a PT-mutating call can create
+ * (VIOLATION_POSSIBLE_PENDING_TLBI); Linux discharges it with the same native
+ * TLBI+DSB it already issues after a pte update. Nothing to wrap here.
+ */
 
 int sptm_switch_root(struct mm_struct *mm, phys_addr_t new_root, u16 asid)
 {
