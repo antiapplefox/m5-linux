@@ -129,9 +129,10 @@ These come from reading XNU's boot path. None of them is in
 
 - **SPTM boot-args layout.** Field names are in the source; offsets need RE
   of `arm_init`.
-- **Return codes.** `SPTM_SUCCESS` is not pinned. Don't assume 0: one XNU
-  site tests `ret & SPTM_SUCCESS`, which suggests a nonzero bit. `MAP_VALID`,
-  `TABLE_ALREADY_PRESENT` and the `switch_root` result bits are not pinned.
+- **Return codes.** `SPTM_SUCCESS` = 0 and `SPTM_MAP_VALID` = 1 are pinned
+  from the M5 kernelcache (`cbnz w0` before the copy-window panic;
+  `cmp w0, #2; b.lo` for SUCCESS-or-MAP_VALID). `TABLE_ALREADY_PRESENT`
+  and the `switch_root` result bits are not.
 - **Warm, secondary and hibernate entry codes** (probably 1–3).
 - **Whether SPTM preserves x8–x18.** The wrapper assumes not. x18 matters:
   the compiler used it for `current` until it was added to the clobber list.

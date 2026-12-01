@@ -80,10 +80,11 @@ static __always_inline u64 __sptm_genter(u64 fid, u64 a0, u64 a1, u64 a2,
 /*
  * XNU raises the preemption count around every SPTM call [K]; do the same.
  * This only covers the GENTER itself. Calls that report old PTEs through
- * this CPU's output page (map_page without NO_OUTPUT, unmap_region) need the
- * caller to keep preemption off until it has read that page, as XNU's
- * callers do (pmap_remove_range_options: disable_preemption() ...
- * sptm_unmap_region() ... read sptm_prev_ptes).
+ * this CPU's output page (map_page without NO_OUTPUT, unmap_region,
+ * update_region) need the caller to keep preemption off until it has read
+ * that page, as XNU's callers do (pmap_remove_range_options:
+ * disable_preemption() ... sptm_unmap_region() ... read sptm_prev_ptes;
+ * pmap_change_wiring_internal: sptm_update_region() then sptm_prev_ptes[0]).
  */
 noinline u64 sptm_call(u64 fid, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4,
 		       u64 a5)
@@ -175,6 +176,7 @@ u64 sptm_unmap_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
 u64 sptm_update_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
 		       phys_addr_t templates_pa, u64 options)
 {
+	lockdep_assert_preemption_disabled();
 	return sptm_call(SPTM_FID_UPDATE_REGION, root, va, nr_ptes,
 			 templates_pa, options, 0);
 }

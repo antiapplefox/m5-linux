@@ -179,6 +179,14 @@ enum sptm_frame_type {
 #define SPTM_CPU_BOOT_COLD                  0
 #define SPTM_CPU_PANIC                      4
 
+/*
+ * Return codes [K]. pmap_map_cpu_windows_copy_internal panics on any nonzero
+ * map_page result ("cbnz w0"), and (ret == SUCCESS || ret == MAP_VALID)
+ * compiles to "cmp w0, #2; b.lo".
+ */
+#define SPTM_SUCCESS                        0
+#define SPTM_MAP_VALID                      1  /* map_page replaced a valid PTE */
+
 /* sptm_map_page() flags [K] */
 #define SPTM_MAP_PAGE_NO_OUTPUT             0x1  /* don't report the old PTE */
 
