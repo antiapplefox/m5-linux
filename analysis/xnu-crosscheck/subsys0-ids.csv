@@ -21,7 +21,7 @@ id,function,confidence,evidence (macOS 26.5 25F71; identical on T8132 and T8142)
 0x13,sptm_cpu_id,confirmed,x0=cpu phys_id; result * 0x8000 = per-CPU IOMMU scratch offset exactly as in pmap_cpu_data_init,sptm_n_cpus (H)
 0x14,sptm_serial_putc,medium,5 call sites in console/debug paths (source has 5),debug/IRQ helper (L)
 0x15,sptm_update_disjoint_multipage,high,callers pmap_batch_set_cache_attributes_internal + inlined pmap_multipage_op_submit_disjoint,sptm_map_page (H) -- sptm.c used this ID for set_pte
-0x18-0x1b,(guest / hypervisor family),-,different stub shape; callers in sleh.c guest-fault path and pmap_stage1_tlb_op_internal (not in public source),unused
+0x18-0x1c,(guest / hypervisor family),-,different stub shape; callers in sleh.c guest-fault path and pmap_stage1_tlb_op_internal (not in public source); 0x1c is a tail call found once stubmap.py counted B,unused
 0x1e,(unidentified),-,x0=PA of a buffer x1=count<=32; caller not in public source,uat_state_get_root_table_paddr (H) -- sptm.c used this ID
 0x1f-0x20,(hibernation / wake path),-,caller is the wake path,sptm_register_io_frame (M+)
 0x21,sptm_iofilter_protected_write (or hib variant),medium,sole caller pmap_iofilter_protected_write,register_xnu_exc_return (M)
@@ -30,4 +30,5 @@ id,function,confidence,evidence (macOS 26.5 25F71; identical on T8132 and T8142)
 0x28,(user-pointer signing family?),low,caller disables interrupts,nest_region pair (M)
 0x2b,sptm_condemn_leaf_table,high,pmap_remove_options_internal; first call and result checked (source order),sptm_uat_unmap_table (H) -- sptm.c used this ID
 0x2c,sptm_uncondemn_leaf_table,high,pmap_remove_options_internal; second conditional call,sptm_unmap_table (H)
+0x2d,(unidentified),-,2 tail calls from two small functions with no identifying strings (found once stubmap.py counted B),debug/IRQ helper (L)
 0x2e,sptm_serial_disable,high,arm_init; later call (source order),register_xnu_exc_return (M+)

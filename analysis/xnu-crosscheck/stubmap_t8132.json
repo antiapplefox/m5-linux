@@ -401,8 +401,15 @@
  },
  "0x0:0xd": {
   "stub": "0xfffffe000c066988",
-  "ncallsites": 0,
-  "funcs": []
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e1acc",
+    [
+     "pmap_switch_internal"
+    ]
+   ]
+  ]
  },
  "0x0:0xe": {
   "stub": "0xfffffe000c0669b0",
@@ -591,8 +598,13 @@
  },
  "0x0:0x1c": {
   "stub": "0xfffffe000c067d04",
-  "ncallsites": 0,
-  "funcs": []
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8ec764",
+    []
+   ]
+  ]
  },
  "0x0:0x1d": {
   "stub": "0xfffffe000c066d98",
@@ -731,8 +743,17 @@
  },
  "0x0:0x2d": {
   "stub": "0xfffffe000c066aa0",
-  "ncallsites": 0,
-  "funcs": []
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b7a6964",
+    []
+   ],
+   [
+    "0xfffffe000b7a6a38",
+    []
+   ]
+  ]
  },
  "0x0:0x2e": {
   "stub": "0xfffffe000c066ac8",

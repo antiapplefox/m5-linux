@@ -11,7 +11,7 @@
  },
  "0x0:0x1": {
   "stub": "0xfffffe000c0d8054",
-  "ncallsites": 29,
+  "ncallsites": 31,
   "funcs": [
    [
     "0xfffffe000b7bb7ac",
@@ -67,6 +67,14 @@
      "kvtophys_nofail",
      "pmap_unmap_commpage"
     ]
+   ],
+   [
+    "0xfffffe000b9480b8",
+    []
+   ],
+   [
+    "0xfffffe000b9482b4",
+    []
    ],
    [
     "0xfffffe000b94e904",
@@ -415,8 +423,19 @@
  },
  "0x0:0xd": {
   "stub": "0xfffffe000c0d825c",
-  "ncallsites": 0,
-  "funcs": []
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b948e0c",
+    [
+     "pmap_switch_internal"
+    ]
+   ],
+   [
+    "0xfffffe000b9531c8",
+    []
+   ]
+  ]
  },
  "0x0:0xe": {
   "stub": "0xfffffe000c0d8284",
@@ -605,8 +624,13 @@
  },
  "0x0:0x1c": {
   "stub": "0xfffffe000c0d95d8",
-  "ncallsites": 0,
-  "funcs": []
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b953a6c",
+    []
+   ]
+  ]
  },
  "0x0:0x1d": {
   "stub": "0xfffffe000c0d866c",
@@ -759,8 +783,17 @@
  },
  "0x0:0x2d": {
   "stub": "0xfffffe000c0d8374",
-  "ncallsites": 0,
-  "funcs": []
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b801ef8",
+    []
+   ],
+   [
+    "0xfffffe000b801fcc",
+    []
+   ]
+  ]
  },
  "0x0:0x2e": {
   "stub": "0xfffffe000c0d839c",
