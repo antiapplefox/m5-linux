@@ -3,7 +3,8 @@
  * Interface to Apple's Secure Page Table Monitor (SPTM).
  *
  * Values are pinned against the sources below unless a comment says
- * otherwise (SERIAL_PUTC, the warm entry codes). These are interface facts only; no Apple code is reproduced here.
+ * otherwise (SERIAL_PUTC, the two "by call order" IDs, the warm entry
+ * codes). These are interface facts only; no Apple code is reproduced here.
  *
  *   [X] Apple's published XNU source, xnu-12377.121.6 (macOS 26.5):
  *       osfmk/arm64/sptm/{start_sptm.s, arm_init_sptm.c, pmap/pmap.c}
@@ -47,7 +48,9 @@
 /* ------------------------------------------------------------------------
  * Dispatch IDs: the value XNU loads into x16 before GENTER [K].
  * Name <- function in [X]; confirmed by which XNU functions call each stub
- * and by the argument shapes at those call sites [K].
+ * and by the argument shapes at those call sites [K]. "By call order": one
+ * function makes both calls, and the pairing comes from their order (the
+ * source and the binary agree), not from a symbol.
  * ------------------------------------------------------------------------
  */
 #define SPTM_FID_RETYPE                     0x01 /* named stub _sptm_retype */
@@ -58,7 +61,7 @@
 #define SPTM_FID_UPDATE_DISJOINT            0x06 /* pmap_page_protect, fast-fault */
 #define SPTM_FID_UNMAP_REGION               0x07 /* pmap_remove_range_options */
 #define SPTM_FID_UNMAP_DISJOINT             0x08 /* pmap_disjoint_unmap */
-#define SPTM_FID_CONFIGURE_SHARED_REGION    0x09 /* pmap_set_shared_region (1st) */
+#define SPTM_FID_CONFIGURE_SHARED_REGION    0x09 /* pmap_set_shared_region; by call order */
 #define SPTM_FID_NEST_REGION                0x0a /* pmap_nest_internal */
 #define SPTM_FID_UNNEST_REGION              0x0b /* pmap_unnest_options, tte_trim */
 #define SPTM_FID_CONFIGURE_ROOT             0x0c /* pmap_disable_user_jop, MTE */
@@ -67,9 +70,9 @@
 #define SPTM_FID_FIXUPS_COMPLETE            0x0f /* raw GENTER in XNU's _start */
 #define SPTM_FID_REGISTER_XNU_EXC_RETURN    0x12 /* arm_init, first SPTM call */
 #define SPTM_FID_CPU_ID                     0x13 /* pmap_cpu_data_init */
-#define SPTM_FID_SERIAL_PUTC                0x14 /* console path (5 sites; medium) */
+#define SPTM_FID_SERIAL_PUTC                0x14 /* UNCONFIRMED: 5 console-path sites */
 #define SPTM_FID_UPDATE_DISJOINT_MULTIPAGE  0x15 /* batched multi-page updates */
-#define SPTM_FID_SET_SHARED_REGION          0x27 /* pmap_set_shared_region (2nd) */
+#define SPTM_FID_SET_SHARED_REGION          0x27 /* pmap_set_shared_region; by call order */
 #define SPTM_FID_CONDEMN_LEAF_TABLE         0x2b /* pmap_remove_options_internal */
 #define SPTM_FID_UNCONDEMN_LEAF_TABLE       0x2c /* pmap_remove_options_internal */
 #define SPTM_FID_SERIAL_DISABLE             0x2e /* arm_init, later call */
