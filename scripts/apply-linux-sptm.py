@@ -54,17 +54,39 @@ config ARM64_APPLE_SPTM
 """
 
 kconfig = LIN / "arch" / "arm64" / "Kconfig"
-text = kconfig.read_text()
-if "config ARM64_APPLE_SPTM" in text:
+orig = kconfig.read_text()
+# Drop any earlier entry (and the old "# m5-linux: SPTM" marker), then append
+# the current one. Write only on change so re-runs don't force a rebuild.
+text = orig.replace("\n\n# m5-linux: SPTM\n", "\n")
+if "\nconfig ARM64_APPLE_SPTM" in text:
     start = text.index("\nconfig ARM64_APPLE_SPTM")
     end = text.find("\nconfig ", start + 1)
-    end = len(text) if end < 0 else end
-    text = text[:start] + text[end:]
-    print("replacing: CONFIG_ARM64_APPLE_SPTM in arch/arm64/Kconfig")
-if not text.endswith("\n"):
-    text += "\n"
-kconfig.write_text(text + KCONFIG_ENTRY)
-print("installed: CONFIG_ARM64_APPLE_SPTM in arch/arm64/Kconfig")
+    text = text[:start] + ("" if end < 0 else text[end:])
+text = text.rstrip("\n") + "\n" + KCONFIG_ENTRY
+if text != orig:
+    kconfig.write_text(text)
+    print("installed: CONFIG_ARM64_APPLE_SPTM in arch/arm64/Kconfig")
+else:
+    print("unchanged: CONFIG_ARM64_APPLE_SPTM in arch/arm64/Kconfig")
+
+# Undo the UAT-state hooks that earlier versions put in mmu_context.h; the
+# functions they call no longer exist, so a tree patched before won't build.
+mmu_ctx = LIN / "arch" / "arm64" / "include" / "asm" / "mmu_context.h"
+text = mmu_ctx.read_text()
+if "sptm_uat_" in text:
+    for old, new in [
+        ("#include <asm/sptm.h>\n", ""),
+        ("\tint ret;\n\n\tatomic64_set(&mm->context.id, 0);",
+         "\tatomic64_set(&mm->context.id, 0);"),
+        ("\tret = sptm_uat_init_state(mm);\n\tif (ret)\n\t\treturn ret;\n\n", ""),
+        ("\tsptm_uat_destroy_state(mm);\n", ""),
+    ]:
+        text = text.replace(old, new, 1)
+    if "sptm_uat_" in text:
+        sys.exit(f"ERROR: could not remove old SPTM hooks from {mmu_ctx}; "
+                 "restore it with git checkout")
+    mmu_ctx.write_text(text)
+    print("removed: old SPTM UAT hooks from arch/arm64/include/asm/mmu_context.h")
 
 makefile = LIN / "arch" / "arm64" / "mm" / "Makefile"
 text = makefile.read_text()

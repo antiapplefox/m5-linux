@@ -14,6 +14,7 @@
 #include <linux/bug.h>
 #include <linux/cache.h>
 #include <linux/init.h>
+#include <linux/lockdep.h>
 #include <linux/preempt.h>
 #include <linux/printk.h>
 #include <linux/sizes.h>
@@ -78,8 +79,11 @@ static __always_inline u64 __sptm_genter(u64 fid, u64 a0, u64 a1, u64 a2,
 
 /*
  * XNU raises the preemption count around every SPTM call [K]; do the same.
- * SPTM keeps per-CPU state (e.g. the per-CPU "previous PTE" output page),
- * so a call must not migrate between CPUs.
+ * This only covers the GENTER itself. Calls that report old PTEs through
+ * this CPU's output page (map_page without NO_OUTPUT, unmap_region) need the
+ * caller to keep preemption off until it has read that page, as XNU's
+ * callers do (pmap_remove_range_options: disable_preemption() ...
+ * sptm_unmap_region() ... read sptm_prev_ptes).
  */
 noinline u64 sptm_call(u64 fid, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4,
 		       u64 a5)
@@ -128,6 +132,8 @@ void sptm_retype(phys_addr_t pa, enum sptm_frame_type cur,
  */
 u64 sptm_map_page(phys_addr_t root, u64 va, u64 pte, u64 flags)
 {
+	if (!(flags & SPTM_MAP_PAGE_NO_OUTPUT))
+		lockdep_assert_preemption_disabled();
 	return sptm_call(SPTM_FID_MAP_PAGE, root, va, pte, flags, 0, 0);
 }
 
@@ -157,6 +163,7 @@ u64 sptm_unmap_table(phys_addr_t root, u64 va, unsigned int level)
 u64 sptm_unmap_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
 		      u64 flags)
 {
+	lockdep_assert_preemption_disabled();
 	return sptm_call(SPTM_FID_UNMAP_REGION, root, va, nr_ptes, flags, 0, 0);
 }
 
@@ -181,17 +188,17 @@ u64 sptm_update_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
  * Make root the active user address space on this CPU. Called from XNU's
  * ordinary context-switch path (pmap_switch_internal) [X][K]: no special
  * trampoline is needed. The ASID was bound when the root was created.
- * [K] XNU passes (root, 0, 0) or (root, NO_TAG_FAULT, NO_TAG_FAULT).
+ * [X] XNU passes (root, 0, 0) or (root, NO_TAG_FAULT, NO_TAG_FAULT).
  */
-u64 sptm_switch_root(phys_addr_t root, u64 flag_mask, u64 flags)
+u64 sptm_switch_root(phys_addr_t root, u64 flags, u64 mask)
 {
-	return sptm_call(SPTM_FID_SWITCH_ROOT, root, flag_mask, flags, 0, 0, 0);
+	return sptm_call(SPTM_FID_SWITCH_ROOT, root, flags, mask, 0, 0, 0);
 }
 
-/* Change per-root flags (JOP keys, MTE) without switching. */
-u64 sptm_configure_root(phys_addr_t root, u64 flag_mask, u64 flags)
+/* Change per-root flags (JOP keys, MTE) without switching; see sptm.h. */
+u64 sptm_configure_root(phys_addr_t root, u64 flags, u64 mask)
 {
-	return sptm_call(SPTM_FID_CONFIGURE_ROOT, root, flag_mask, flags,
+	return sptm_call(SPTM_FID_CONFIGURE_ROOT, root, flags, mask,
 			 0, 0, 0);
 }
 

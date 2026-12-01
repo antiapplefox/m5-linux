@@ -2,8 +2,8 @@
 /*
  * Interface to Apple's Secure Page Table Monitor (SPTM).
  *
- * Every value in this header was pinned against independent sources. These
- * are interface facts only; no Apple code is reproduced here.
+ * Values are pinned against the sources below unless a comment says
+ * otherwise (SERIAL_PUTC, the warm entry codes). These are interface facts only; no Apple code is reproduced here.
  *
  *   [X] Apple's published XNU source, xnu-12377.121.6 (macOS 26.5):
  *       osfmk/arm64/sptm/{start_sptm.s, arm_init_sptm.c, pmap/pmap.c}
@@ -238,12 +238,15 @@ static inline u64 sptm_phys_id_from_mpidr(u64 mpidr)
 	return mpidr & 0xffff;
 }
 
-#ifdef CONFIG_ARM64_APPLE_SPTM
+/*
+ * Declared unconditionally so shared code can write
+ * "if (sptm_present()) sptm_map_page(...)": with the option off,
+ * sptm_present() is constant false and the calls are discarded.
+ */
 
 /* Raw call: GENTER with fid in x16, up to six arguments, result in x0. */
 u64 sptm_call(u64 fid, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5);
 
-bool sptm_present(void);
 void sptm_mark_booted(void);
 
 /* --- Frame typing -------------------------------------------------------- */
@@ -260,12 +263,21 @@ u64 sptm_update_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
 		       phys_addr_t templates_pa, u64 options);
 
 /* --- Address-space activation ------------------------------------------- */
-u64 sptm_switch_root(phys_addr_t root, u64 flag_mask, u64 flags);
-u64 sptm_configure_root(phys_addr_t root, u64 flag_mask, u64 flags);
+/*
+ * (flags, mask): bits in mask are set to their value in flags. [X]:
+ * disabling JOP is configure_root(ttep, 0, JOP); enabling MTE is
+ * configure_root(ttep, MTE, MTE).
+ */
+u64 sptm_switch_root(phys_addr_t root, u64 flags, u64 mask);
+u64 sptm_configure_root(phys_addr_t root, u64 flags, u64 mask);
 
 /* --- CPUs ---------------------------------------------------------------- */
 void sptm_register_cpu(u64 phys_id);
 u16 sptm_cpu_id(u64 phys_id);
+
+#ifdef CONFIG_ARM64_APPLE_SPTM
+
+bool sptm_present(void);
 
 /* --- Convenience: page-table page lifecycle ----------------------------- */
 void sptm_pgtable_page_ctor(phys_addr_t pa, unsigned int level);
