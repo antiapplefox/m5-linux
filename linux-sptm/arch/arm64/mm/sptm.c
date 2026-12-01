@@ -19,6 +19,7 @@
 #include <linux/printk.h>
 #include <linux/sizes.h>
 #include <linux/types.h>
+#include <asm/fpsimd.h>
 #include <asm/sptm.h>
 
 /* SPTM manages memory in 16 KiB frames on these SoCs. */
@@ -46,13 +47,17 @@ bool sptm_present(void)
 /*
  * GENTER (Apple's guarded-entry instruction, encoding 0x00201420).
  *
- * Register contract, derived from XNU's stubs [K]:
- *   in:   x16 = dispatch ID; x0..x7 = arguments (XNU's pre-call hook saves
- *         and restores exactly x0..x7 around itself).
- *   out:  x0 = result.
- *   kept: x19..x29 and sp. XNU's stubs are ordinary AAPCS64 functions that
- *         save only x29/x30, so SPTM must preserve the callee-saved set.
- *   lost: everything else is treated as clobbered, x18 and x30 included.
+ * Register contract, from XNU's stubs [K] and SPTM's own entry and exit
+ * paths [S]:
+ *   in:   x16 = dispatch ID; x0..x7 = arguments (SPTM copies exactly
+ *         x0..x7 into its per-CPU call frame).
+ *   out:  x0 = result (SPTM reloads x0..x7 from that frame before GEXIT).
+ *   kept: x19..x30, sp and d8..d15 -- SPTM saves and restores exactly the
+ *         AAPCS64 callee-saved set.
+ *   lost: everything else, x18 included (one SPTM exit path zeroes x0..x12
+ *         and x18). Vector registers other than d8..d15 are not preserved
+ *         either; kernel C code doesn't use them (-mgeneral-regs-only), and
+ *         sptm_call() saves any live user FP state before GENTER.
  *         x18 matters: with shadow call stacks off, the compiler uses it as
  *         an ordinary temporary (e.g. to cache `current` across this asm).
  *         Kconfig excludes SHADOW_CALL_STACK, which would reserve x18.
@@ -79,6 +84,15 @@ static __always_inline u64 __sptm_genter(u64 fid, u64 a0, u64 a1, u64 a2,
 
 /*
  * XNU raises the preemption count around every SPTM call [K]; do the same.
+ *
+ * FP/SIMD: SPTM's handlers use vector registers (memcpy, AES, SHA) and only
+ * d8..d15 survive [S]. XNU is unaffected because it saves user FP state on
+ * every kernel entry; Linux leaves it live in the registers. So save and
+ * flush it first: this stores the task's FPSIMD/SVE/SME state, leaves SME
+ * streaming mode (SPTM's plain NEON would fault there) and marks the CPU's
+ * state foreign so it is reloaded on return to user. After the first call
+ * in a kernel entry there is nothing left to save, so it's cheap.
+ * Do not call SPTM inside kernel_neon_begin()/end(): that state would be lost.
  * This only covers the GENTER itself. Calls that report old PTEs through
  * this CPU's output page (map_page without NO_OUTPUT, unmap_region,
  * update_region) need the caller to keep preemption off until it has read
@@ -95,6 +109,7 @@ noinline u64 sptm_call(u64 fid, u64 a0, u64 a1, u64 a2, u64 a3, u64 a4,
 		return ~0ULL;
 
 	preempt_disable();
+	fpsimd_save_and_flush_cpu_state();
 	ret = __sptm_genter(fid, a0, a1, a2, a3, a4, a5);
 	preempt_enable();
 	return ret;
@@ -165,6 +180,7 @@ u64 sptm_unmap_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
 		      u64 flags)
 {
 	lockdep_assert_preemption_disabled();
+	WARN_ON_ONCE(nr_ptes > SPTM_MAPPING_LIMIT);
 	return sptm_call(SPTM_FID_UNMAP_REGION, root, va, nr_ptes, flags, 0, 0);
 }
 
@@ -177,6 +193,7 @@ u64 sptm_update_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
 		       phys_addr_t templates_pa, u64 options)
 {
 	lockdep_assert_preemption_disabled();
+	WARN_ON_ONCE(nr_ptes > SPTM_MAPPING_LIMIT);
 	return sptm_call(SPTM_FID_UPDATE_REGION, root, va, nr_ptes,
 			 templates_pa, options, 0);
 }
@@ -223,6 +240,23 @@ void sptm_register_cpu(u64 phys_id)
 u16 sptm_cpu_id(u64 phys_id)
 {
 	return (u16)sptm_call(SPTM_FID_CPU_ID, phys_id, 0, 0, 0, 0, 0);
+}
+
+/*
+ * XNU's first SPTM call in arm_init registers xnu_return_to_gl2, with any
+ * pointer-auth signature stripped [X]. SPTM sets ELR to this address when
+ * an interrupt cuts a call short, so the kernel's normal exception return
+ * lands there; for a thread that was inside SPTM the handler must end in
+ * sptm_resume_from_exception (genter #1) [S][K]. SPTM accepts this once,
+ * and only for an address inside a range it checks (presumably the locked
+ * kernel text), so the stub must live in kernel text [S]. Secondary CPUs boot
+ * through SPTM too: register every CPU with sptm_register_cpu() first, then
+ * start the core through the power manager with no reset vector; SPTM owns
+ * it [X].
+ */
+void sptm_register_exc_return(unsigned long handler_va)
+{
+	sptm_call(SPTM_FID_REGISTER_XNU_EXC_RETURN, handler_va, 0, 0, 0, 0, 0);
 }
 
 /* ---------------------------------------------------------------------------
