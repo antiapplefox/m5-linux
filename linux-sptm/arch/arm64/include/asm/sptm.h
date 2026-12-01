@@ -3,8 +3,8 @@
  * Interface to Apple's Secure Page Table Monitor (SPTM).
  *
  * Values are pinned against the sources below unless a comment says
- * otherwise (SERIAL_PUTC, the two "by call order" IDs, the warm entry
- * codes). These are interface facts only; no Apple code is reproduced here.
+ * otherwise (SERIAL_PUTC, the two "by call order" IDs). These are
+ * interface facts only; no Apple code is reproduced here.
  *
  *   [X] Apple's published XNU source, xnu-12377.121.6 (macOS 26.5):
  *       osfmk/arm64/sptm/{start_sptm.s, arm_init_sptm.c, pmap/pmap.c}
@@ -13,9 +13,10 @@
  *       kernelcache.release.mac16g) and T8142 (M5, mac17g)
  *       -> dispatch IDs (the x16 value in each XNU stub) and the constants
  *          XNU actually passes at each call site. Both chips agree.
- *   [S] The frame-type name table inside sptm.t8132/t8142.release
- *       (66 entries, SPTM_UNTYPED .. SK_IO; index == numeric value).
- *       Identical on both chips.
+ *   [S] SPTM itself, sptm.t8132/t8142.release: the frame-type name table
+ *       (66 entries, SPTM_UNTYPED .. SK_IO; index == numeric value), the
+ *       GENTER entry/exit paths, and the dispatch table and handlers.
+ *       Identical on both chips where checked.
  *
  * All IDs and constants are specific to that SPTM/XNU release. Re-run
  * analysis/xnu-crosscheck/ when moving to newer firmware.
@@ -37,6 +38,16 @@
  *     (SPTM_UPDATE_DEFER_TLBI). There is no "broadcast TLBI" SPTM call.
  *   - XNU disables preemption around every SPTM call (each XNU stub bumps
  *     the preemption count before GENTER and drops it after) [K].
+ *   - Registers [S]: SPTM saves and restores only the AAPCS64 callee-saved
+ *     set (x19-x30, sp, d8-d15) and returns results in x0-x7. Everything
+ *     else, including v0-v7, v16-v31 and the upper halves of v8-v15, may
+ *     be clobbered, and SPTM's own code uses SIMD (memcpy, AES, SHA). One
+ *     exit path zeroes x0-x12 and x18. sptm_call() saves live user FP state
+ *     first.
+ *   - Interrupts [S][X]: handlers run with the caller's interrupt mask. An
+ *     IRQ taken mid-call exits to the kernel's vectors with ELR pointing at
+ *     the handler registered via SPTM_FID_REGISTER_XNU_EXC_RETURN, which
+ *     must resume the call with "genter #1" (sptm_resume_from_exception).
  */
 #ifndef __ASM_SPTM_H
 #define __ASM_SPTM_H
@@ -88,6 +99,16 @@
 	.macro	sptm_fixups_complete
 	mov	x16, #SPTM_FID_FIXUPS_COMPLETE
 	.inst	0x00201420		// genter
+	.endm
+
+/*
+ * Resume an SPTM call that an interrupt cut short [S][K]. XNU's registered
+ * exception-return handler ends in exactly this instruction when the
+ * interrupted thread was inside SPTM. "genter #1"; #0 is a normal call,
+ * #2 resumes a TXM thread and #3 an exclave.
+ */
+	.macro	sptm_resume_from_exception
+	.inst	0x00201421		// genter #1
 	.endm
 #else /* !__ASSEMBLY__ */
 
@@ -175,20 +196,34 @@ enum sptm_frame_type {
  * only the boot-exec segment mapped RX) with a reason code in x0 [X][K].
  *   x0 = SPTM_CPU_BOOT_COLD: x1 = iBoot boot_args, x2 = SPTM boot args
  *   x0 = SPTM_CPU_PANIC:     x1 = panic string, x2 = "local coredump OK"
- * Warm / secondary / hibernate-exit values exist but are not pinned; XNU
- * treats anything that is neither COLD nor PANIC as the warm path.
+ * Warm, secondary and hibernate-exit codes also exist, but XNU never tests
+ * them: anything neither COLD nor PANIC takes one warm path, which finds the
+ * CPU's data by MPIDR_EL1 & 0xffff [X]. A kernel can follow the same rule.
  * ------------------------------------------------------------------------
  */
 #define SPTM_CPU_BOOT_COLD                  0
 #define SPTM_CPU_PANIC                      4
 
 /*
- * Return codes [K]. pmap_map_cpu_windows_copy_internal panics on any nonzero
- * map_page result ("cbnz w0"), and (ret == SUCCESS || ret == MAP_VALID)
- * compiles to "cmp w0, #2; b.lo".
+ * Return codes [X][K]. pmap_map_cpu_windows_copy_internal panics on any
+ * nonzero map_page result ("cbnz w0"). The non-managed branch of
+ * pmap_enter_options_internal compiles to: < 2 -> committed; 6 ->
+ * pmap_remove_range(v, v + 16K) then retry; 7 -> pmap_expand() then retry;
+ * 2 -> retry; else panic. The managed branch returns KERN_CODESIGN_ERROR
+ * for 3. TABLE_ALREADY_PRESENT, UPDATE_DELAYED_TLBI and the switch_root
+ * result bits are only tested in debug builds and are not pinned.
  */
 #define SPTM_SUCCESS                        0
 #define SPTM_MAP_VALID                      1  /* map_page replaced a valid PTE */
+#define SPTM_MAP_FLUSH_PENDING              2  /* old mapping's flush in flight: retry */
+#define SPTM_MAP_CODESIGN_ERROR             3
+#define SPTM_MAP_PADDR_CONFLICT             6  /* remove the old mapping, retry */
+#define SPTM_TABLE_NOT_PRESENT              7  /* expand the table, retry */
+
+/* Most PTEs one update_region/unmap_region call takes: XNU batches up to
+ * this many (compares against 0x3f/0x40) and static_asserts it is <= 64.
+ */
+#define SPTM_MAPPING_LIMIT                  64
 
 /* sptm_map_page() flags [K] */
 #define SPTM_MAP_PAGE_NO_OUTPUT             0x1  /* don't report the old PTE */
@@ -205,10 +240,12 @@ enum sptm_frame_type {
 #define SPTM_UPDATE_ALLOW_PERMISSION_UPGRADE 0x800
 
 /* Root-table flags for sptm_configure_root()/sptm_switch_root() and the
- * retype params of a root table [K].
+ * retype params of a root table [K]. Both handlers reject any bit outside
+ * SPTM_ROOT_PT_FLAGS_VALID [S].
  */
 #define SPTM_ROOT_PT_FLAG_JOP               0x02
 #define SPTM_ROOT_PT_FLAG_NO_TAG_FAULT      0x40
+#define SPTM_ROOT_PT_FLAGS_VALID            0x15b
 
 /* Page-table geometry ("attr_idx") [K]: pmap_set_nested_internal computes
  * (page_size == 4K) and passes it straight through.
@@ -218,6 +255,60 @@ enum sptm_frame_type {
 
 /* A table descriptor for sptm_map_table(): table PA | TABLE | VALID [K]. */
 #define SPTM_TTE_TABLE                      0x3
+
+/* ------------------------------------------------------------------------
+ * SPTM boot arguments (x2 on a cold boot): byte offsets [X][K]. Each field
+ * name comes from the XNU source line that reads it; each offset from the
+ * matching load in the kernelcache. The layout depends on the chip: M5
+ * adds two memory-tagging fields at 0x2d8, so later fields move by 0x10.
+ * ------------------------------------------------------------------------
+ */
+#define SPTM_ARGS_PREV_PTES                 0x000 /* PA, + PAGE_SIZE * cpu_id */
+#define SPTM_ARGS_PHYSMAP_BASE              0x008 /* kernel's physical aperture */
+#define SPTM_ARGS_PHYSMAP_END               0x010
+#define SPTM_ARGS_FIRST_AVAIL_PHYS          0x018 /* first PA free for the kernel */
+#define SPTM_ARGS_TXM_THREAD_STACKS         0x030 /* pointer to array */
+#define SPTM_ARGS_CPU_STACK_PAPT_START      0x040 /* SPTM's per-CPU stacks */
+#define SPTM_ARGS_CPU_STACK_PAPT_END        0x048
+#define SPTM_ARGS_DEBUG_HEADER              0x060
+#define SPTM_ARGS_NUM_ASIDS                 0x068 /* u32 */
+#define SPTM_ARGS_XNU_TRIGGERED_PANIC       0x198
+#define SPTM_ARGS_LIBSPTM_STATE             0x1a0 /* versioned struct */
+#define SPTM_ARGS_ROOT_TABLE_PADDR          0x1d8 /* libsptm_state + 0x38: kernel root */
+
+/* T8132 (M4): 0x340 bytes */
+#define SPTM_ARGS_T8132_SIZE                0x340
+#define SPTM_ARGS_T8132_AUXKC_MH            0x2d8 /* then auxkc_base, auxkc_end */
+#define SPTM_ARGS_T8132_HIB_METADATA        0x308
+#define SPTM_ARGS_T8132_IO_RANGES           0x318 /* pointer; then u32 count */
+#define SPTM_ARGS_T8132_IO_RANGES_COUNT     0x320
+#define SPTM_ARGS_T8132_IO_FILTERS          0x328 /* pointer; then u32 count */
+#define SPTM_ARGS_T8132_IO_FILTERS_COUNT    0x330
+#define SPTM_ARGS_T8132_FEATURE_FLAGS       0x338
+
+/* T8142 (M5): 0x350 bytes */
+#define SPTM_ARGS_T8142_SIZE                0x350
+#define SPTM_ARGS_T8142_N_TAG_STORAGE_FRAMES 0x2d8 /* u32 */
+#define SPTM_ARGS_T8142_FIRST_TAG_STORAGE   0x2e0
+#define SPTM_ARGS_T8142_AUXKC_MH            0x2e8 /* then auxkc_base, auxkc_end */
+#define SPTM_ARGS_T8142_HIB_METADATA        0x318
+#define SPTM_ARGS_T8142_IO_RANGES           0x328
+#define SPTM_ARGS_T8142_IO_RANGES_COUNT     0x330
+#define SPTM_ARGS_T8142_IO_FILTERS          0x338
+#define SPTM_ARGS_T8142_IO_FILTERS_COUNT    0x340
+#define SPTM_ARGS_T8142_FEATURE_FLAGS       0x348
+
+/* feature_flags bits tested by arm_init [X][K] */
+#define SPTM_FEATURE_LARGE_MEMORY           0x10
+#define SPTM_FEATURE_LARGE_MEMORY_KERNONLY  0x20
+
+/*
+ * One I/O-range record (the IO_RANGES array), 24 bytes [X]: u64 PA, u64
+ * length, u32 attributes (low 16 bits: cache attributes; bit 31 strong
+ * sync, 30 carveout, 29 needs hibernating, 28 owned, 27 not I/O, 26
+ * prohibit hibernation write), u32 four-character code. SPTM checks device
+ * mappings against this table.
+ */
 
 /*
  * Retype parameters (one u64, passed in x3) [K]:
@@ -277,7 +368,9 @@ u64 sptm_update_region(phys_addr_t root, u64 va, unsigned int nr_ptes,
 /*
  * (flags, mask): bits in mask are set to their value in flags. [X]:
  * disabling JOP is configure_root(ttep, 0, JOP); enabling MTE is
- * configure_root(ttep, MTE, MTE).
+ * configure_root(ttep, MTE, MTE). [S] settles it for both calls:
+ * configure_root stores (old & ~arg2) | (arg1 & arg2), and switch_root
+ * uses (root_flags & ~arg2) | arg1 for this activation only.
  */
 u64 sptm_switch_root(phys_addr_t root, u64 flags, u64 mask);
 u64 sptm_configure_root(phys_addr_t root, u64 flags, u64 mask);
@@ -285,6 +378,9 @@ u64 sptm_configure_root(phys_addr_t root, u64 flags, u64 mask);
 /* --- CPUs ---------------------------------------------------------------- */
 void sptm_register_cpu(u64 phys_id);
 u16 sptm_cpu_id(u64 phys_id);
+
+/* --- Exceptions: register the VA of a stub ending in sptm_resume_from_exception */
+void sptm_register_exc_return(unsigned long handler_va);
 
 #ifdef CONFIG_ARM64_APPLE_SPTM
 
