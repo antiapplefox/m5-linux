@@ -24,6 +24,13 @@ python3 stubmap.py   fw/kc.mac17g.macho stubmap_t8142.json      # IDs -> callers
 python3 stubdetail.py fw/kc.mac17g.macho stubmap_t8142.json 0x0:0xd   # one ID
 python3 argscan.py   fw/kc.mac17g.macho stubmap_t8142.json 0x0:0x1  # retype args
 python3 srccallers.py path/to/xnu sptm_map_page sptm_switch_root   # source side
+
+# Second pass
+# boot-args reads: args are &const_sptm_args, &SPTMArgs, struct size (from
+# the two memmoves at the top of arm_init; M5 26.5: 7d83408, 7e9d2e8, 350)
+python3 argsfields.py fw/kc.mac17g.macho fffffe0007d83408 fffffe0007e9d2e8 350 out.json
+python3 showreads.py fw/kc.mac17g.macho <func_addr> 8,1d8      # context for reads
+python3 sptm-fpscan.py fw/sptm.t8142.macho                     # SIMD use in SPTM
 ```
 
 ## Outputs
@@ -32,7 +39,8 @@ python3 srccallers.py path/to/xnu sptm_map_page sptm_switch_root   # source side
 |---|---|
 | `subsys0-ids.csv` | Dispatch ID -> SPTM function, confidence, evidence, and the old label |
 | `frame-types.csv` | All 66 frame types, from SPTM's own name table (identical on T8132/T8142) |
-| `stubmap_t8132.json`, `stubmap_t8142.json` | Every one of the 148 stubs with its callers |
+| `stubmap_t8132.json`, `stubmap_t8142.json` | Every one of the 148 stubs with its callers (BL and tail-call B) |
+| `sptm-args-reads_t8132.json`, `sptm-args-reads_t8142.json` | Every function that reads the SPTM boot args, with the offsets it reads |
 
 ## Method in one paragraph
 
