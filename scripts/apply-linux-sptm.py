@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply m5-linux SPTM scaffold to a checked-out Linux source tree.
+"""Apply the m5-linux SPTM call layer to a checked-out Linux source tree.
 
 Idempotent. Adds:
   - arch/arm64/include/asm/sptm.h
@@ -7,27 +7,25 @@ Idempotent. Adds:
   - arch/arm64/Kconfig: CONFIG_ARM64_APPLE_SPTM entry
   - arch/arm64/mm/Makefile: obj-$(CONFIG_ARM64_APPLE_SPTM) += sptm.o
 
+Earlier versions also hooked sptm_uat_init_state()/destroy_state() into
+init_new_context()/arch_exit_mmap(). Those calls were based on SPTM's GPU
+(UAT) interface and are gone; see docs/xnu-crosscheck.md.
+
 Usage:  scripts/apply-linux-sptm.py [path/to/linux]   (default: build/linux-asahi)
 """
-import sys, shutil
+import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC  = ROOT / "linux-sptm"
-LIN  = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "linux-asahi"
+SRC = ROOT / "linux-sptm"
+LIN = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "linux-asahi"
 
 if not (LIN / "arch" / "arm64" / "mm" / "Makefile").exists():
     sys.exit(f"ERROR: Linux tree not found at {LIN}")
 
-MARKER = "# m5-linux: SPTM"
-
-# Copy the two source files
-for relpath in [
-    "arch/arm64/include/asm/sptm.h",
-    "arch/arm64/mm/sptm.c",
-]:
-    src = SRC / relpath
-    dst = LIN / relpath
+for relpath in ["arch/arm64/include/asm/sptm.h", "arch/arm64/mm/sptm.c"]:
+    src, dst = SRC / relpath, LIN / relpath
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists() and dst.read_bytes() == src.read_bytes():
         print(f"unchanged: {relpath}")
@@ -35,128 +33,52 @@ for relpath in [
         shutil.copy2(src, dst)
         print(f"installed: {relpath}")
 
-# Insert CONFIG_ARM64_APPLE_SPTM into arch/arm64/Kconfig
-# Land it near the ARMv9.4 architectural features menu so it sits with
-# other Apple-Silicon-platform-y options.
-kconfig = LIN / "arch" / "arm64" / "Kconfig"
-text = kconfig.read_text()
-if "ARM64_APPLE_SPTM" not in text:
-    entry = """
-
-# m5-linux: SPTM
+KCONFIG_ENTRY = """
 config ARM64_APPLE_SPTM
-\tbool "Apple Secure Page Table Monitor (SPTM) integration"
-\tdepends on ARCH_APPLE
+\tbool "Apple Secure Page Table Monitor (SPTM) call layer"
+\tdepends on ARCH_APPLE && ARM64_16K_PAGES
+\tdepends on !SHADOW_CALL_STACK
 \thelp
-\t  Route page-table mutations through Apple's Secure Page Table Monitor
-\t  (SPTM), required for booting Linux on Apple Silicon Macs running
-\t  macOS 14.x and newer where SPTM is a signed boot component.
-\t  Affects M2, M3, M4, M5 family chips; M1 base (t8103) does not have
-\t  SPTM and should leave this disabled.
+\t  Call layer for Apple's Secure Page Table Monitor (SPTM), the
+\t  firmware monitor that owns the page tables on Apple Silicon Macs
+\t  running current macOS firmware (M2/M3 on macOS 26+, M4, M5).
 \t
-\t  See docs/sptm-research.md and docs/linux-mmu-port-scope.md in the
-\t  m5-linux repo.
+\t  This option only builds the wrappers. The arch/arm64 integration
+\t  (page-table writes, ASIDs, context switch, entry path, SMP) is not
+\t  done; see docs/xnu-crosscheck.md in the m5-linux repo.
 \t
-\t  Status: scaffold. Most wrappers are stubs; do not enable on hardware
-\t  yet without reading the per-call TODOs in arch/arm64/mm/sptm.c.
+\t  SHADOW_CALL_STACK is excluded because SPTM is not known to preserve
+\t  x18 across GENTER.
 \t
 \t  If unsure, say N.
 """
-    # Insert at the end of the file (Kconfig accepts toplevel configs anywhere)
-    if not text.endswith("\n"):
-        text += "\n"
-    kconfig.write_text(text + entry)
-    print("installed: CONFIG_ARM64_APPLE_SPTM in arch/arm64/Kconfig")
-else:
-    print("unchanged: CONFIG_ARM64_APPLE_SPTM already in arch/arm64/Kconfig")
 
-# Add sptm.o to arch/arm64/mm/Makefile
+kconfig = LIN / "arch" / "arm64" / "Kconfig"
+text = kconfig.read_text()
+if "config ARM64_APPLE_SPTM" in text:
+    start = text.index("\nconfig ARM64_APPLE_SPTM")
+    end = text.find("\nconfig ", start + 1)
+    end = len(text) if end < 0 else end
+    text = text[:start] + text[end:]
+    print("replacing: CONFIG_ARM64_APPLE_SPTM in arch/arm64/Kconfig")
+if not text.endswith("\n"):
+    text += "\n"
+kconfig.write_text(text + KCONFIG_ENTRY)
+print("installed: CONFIG_ARM64_APPLE_SPTM in arch/arm64/Kconfig")
+
 makefile = LIN / "arch" / "arm64" / "mm" / "Makefile"
 text = makefile.read_text()
 if "ARM64_APPLE_SPTM" not in text:
-    # Add after CONFIG_ARM64_MTE line
-    needle = "obj-$(CONFIG_ARM64_MTE)\t\t+= mteswap.o\n"
-    if needle in text:
-        text = text.replace(needle,
-                            needle + "obj-$(CONFIG_ARM64_APPLE_SPTM)\t+= sptm.o\n")
-        makefile.write_text(text)
-        print("installed: obj-$(CONFIG_ARM64_APPLE_SPTM) in arch/arm64/mm/Makefile")
-    else:
-        print("WARNING: Makefile anchor not found; manual wiring needed")
+    if not text.endswith("\n"):
+        text += "\n"
+    makefile.write_text(text + "obj-$(CONFIG_ARM64_APPLE_SPTM)\t+= sptm.o\n")
+    print("installed: obj-$(CONFIG_ARM64_APPLE_SPTM) in arch/arm64/mm/Makefile")
 else:
     print("unchanged: sptm.o already in arch/arm64/mm/Makefile")
 
-# Wire init_new_context / arch_exit_mmap into the SPTM lifecycle.
-mmu_ctx = LIN / "arch" / "arm64" / "include" / "asm" / "mmu_context.h"
-text = mmu_ctx.read_text()
-if "sptm_uat_init_state" not in text:
-    if "#include <asm/sptm.h>" not in text:
-        # Add include near the top (after other asm/* includes).
-        anchor = "#include <asm/cpufeature.h>\n"
-        if anchor in text:
-            text = text.replace(anchor, anchor + "#include <asm/sptm.h>\n")
-        else:
-            print("WARNING: mmu_context.h include anchor not found; manual wiring needed")
-
-    init_old = (
-        "init_new_context(struct task_struct *tsk, struct mm_struct *mm)\n"
-        "{\n"
-        "\tatomic64_set(&mm->context.id, 0);\n"
-        "\trefcount_set(&mm->context.pinned, 0);\n"
-        "\n"
-        "\t/* pkey 0 is the default, so always reserve it. */\n"
-        "\tmm->context.pkey_allocation_map = BIT(0);\n"
-        "\n"
-        "\treturn 0;\n"
-        "}\n"
-    )
-    init_new = (
-        "init_new_context(struct task_struct *tsk, struct mm_struct *mm)\n"
-        "{\n"
-        "\tint ret;\n"
-        "\n"
-        "\tatomic64_set(&mm->context.id, 0);\n"
-        "\trefcount_set(&mm->context.pinned, 0);\n"
-        "\n"
-        "\t/* pkey 0 is the default, so always reserve it. */\n"
-        "\tmm->context.pkey_allocation_map = BIT(0);\n"
-        "\n"
-        "\tret = sptm_uat_init_state(mm);\n"
-        "\tif (ret)\n"
-        "\t\treturn ret;\n"
-        "\n"
-        "\treturn 0;\n"
-        "}\n"
-    )
-    if init_old in text:
-        text = text.replace(init_old, init_new)
-    else:
-        print("WARNING: init_new_context body did not match expected shape; manual wiring needed")
-
-    exit_old = (
-        "static inline void arch_exit_mmap(struct mm_struct *mm)\n"
-        "{\n"
-        "}\n"
-    )
-    exit_new = (
-        "static inline void arch_exit_mmap(struct mm_struct *mm)\n"
-        "{\n"
-        "\tsptm_uat_destroy_state(mm);\n"
-        "}\n"
-    )
-    if exit_old in text:
-        text = text.replace(exit_old, exit_new)
-    else:
-        print("WARNING: arch_exit_mmap body did not match expected shape; manual wiring needed")
-
-    mmu_ctx.write_text(text)
-    print("installed: SPTM hooks in arch/arm64/include/asm/mmu_context.h")
-else:
-    print("unchanged: SPTM hooks already in arch/arm64/include/asm/mmu_context.h")
-
-print("\nDone. To compile-check (kernel build env required):")
+print("\nDone. To compile-check with clang:")
 print(f"  cd {LIN}")
-print("  make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig")
-print("  echo 'CONFIG_ARM64_APPLE_SPTM=y' >> .config")
-print("  make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig")
-print("  make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- arch/arm64/mm/sptm.o")
+print("  make LLVM=1 ARCH=arm64 defconfig")
+print("  scripts/config -e ARM64_16K_PAGES -d SHADOW_CALL_STACK -e ARM64_APPLE_SPTM")
+print("  make LLVM=1 ARCH=arm64 olddefconfig")
+print("  make LLVM=1 ARCH=arm64 W=1 arch/arm64/mm/sptm.o")
