@@ -125,21 +125,119 @@ These come from reading XNU's boot path. None of them is in
 7. **KVM.** XNU runs guests through SPTM's guest calls (`0x18`–`0x1b`).
    Linux KVM would need the same treatment; it stays out of scope.
 
+## Second pass: SPTM itself, boot arguments, interrupts
+
+This pass read SPTM's own code (entry/exit paths, dispatch table, handlers)
+as well as the kernel. Everything below holds on both M4 and M5 unless noted.
+
+### Boot arguments
+
+The struct SPTM passes in x2 is `0x340` bytes on M4 and `0x350` on M5;
+`arm_init` copies exactly that much. Each field's name comes from the XNU
+line that reads it, and its offset from the matching load in the kernel:
+
+| Field | Offset | Notes |
+|---|---|---|
+| `sptm_prev_ptes` | `0x000` | per-CPU old-PTE output page = this + PAGE_SIZE × `sptm_cpu_id` |
+| `physmap_base` / `physmap_end` | `0x008` / `0x010` | the kernel's physical aperture; stored to two globals, as in the source |
+| `first_avail_phys` | `0x018` | first PA the kernel may allocate |
+| `txm_thread_stacks` | `0x030` | pointer to an array |
+| `cpu_stack_papt_start` / `_end` | `0x040` / `0x048` | SPTM's per-CPU stacks |
+| `debug_header` | `0x060` | |
+| `num_asids` | `0x068` | u32 |
+| `xnu_triggered_panic` | `0x198` | |
+| `libsptm_state` | `0x1a0` | versioned struct |
+| `libsptm_state.root_table_paddr` | `0x1d8` | **the kernel's root table**; read right after `avail_start = first_avail_phys`, as in the source |
+| I/O ranges, count | M4 `0x318`/`0x320`, M5 `0x328`/`0x330` | pointer + u32 |
+| I/O filters, count | M4 `0x328`/`0x330`, M5 `0x338`/`0x340` | pointer + u32 |
+| `feature_flags` | M4 `0x338`, M5 `0x348` | `0x10` large memory, `0x20` kernel-only large memory |
+| tag storage (frames, first PA) | M5 only, `0x2d8`/`0x2e0` | why later M5 fields sit `0x10` higher |
+
+The I/O-range records are 24 bytes each (PA, length, attributes, a
+four-character code). SPTM checks device mappings against them, so Linux's
+`ioremap` path will have to use matching attributes.
+
+### Entry and return codes
+
+- **Entry codes.** XNU's entry code tests only PANIC (4) and COLD (0); warm,
+  secondary and hibernate-exit all take one warm path that finds the CPU's
+  data by `MPIDR_EL1 & 0xffff`. Linux can follow the same rule, so the other
+  values aren't needed.
+- **Return codes.** In `pmap_enter_options_internal` the release kernel
+  tests the `map_page` result as: below 2 commits; 6 calls
+  `pmap_remove_range(v, v + 16K)` and retries; 7 calls `pmap_expand` and
+  retries; 2 retries; 3 returns `KERN_CODESIGN_ERROR`. That gives
+  `SUCCESS=0`, `MAP_VALID=1`, `MAP_FLUSH_PENDING=2`, `MAP_CODESIGN_ERROR=3`,
+  `MAP_PADDR_CONFLICT=6`, `TABLE_NOT_PRESENT=7`.
+- **Batch limit.** `SPTM_MAPPING_LIMIT = 64`: XNU compares its batch counter
+  against `0x3f`/`0x40` before every batched call and static-asserts ≤ 64.
+
+### Registers
+
+SPTM's GENTER entry saves, and its return path restores, exactly
+`x19–x30`, `sp` and `d8–d15` (the AAPCS64 callee-saved set). Results come
+back in `x0–x7`. Nothing restores `v0–v7`, `v16–v31` or the upper halves of
+`v8–v15`, and SPTM's code uses vector registers in about 3,300 instructions
+(memcpy, AES, SHA). One exit path zeroes `x0–x12` and `x18`.
+
+**So an SPTM call can corrupt a user process's FP state** unless it is saved
+first. XNU saves user FP state on every kernel entry; Linux doesn't.
+`sptm_call()` now calls `fpsimd_save_and_flush_cpu_state()` before GENTER.
+That saves FPSIMD/SVE/SME state, leaves SME streaming mode, and costs a real
+save only on the first SPTM call after each kernel entry. SPTM must not be
+called from inside `kernel_neon_begin()`/`end()`.
+
+### Flag order, settled
+
+SPTM's `configure_root` handler stores `(old & ~arg2) | (arg1 & arg2)`, and
+`switch_root` applies `(root_flags & ~arg2) | arg1` for that activation only.
+So both take `(root, flags, mask)`. Both reject any bit outside `0x15b`.
+
+### GENTER variants and interrupts
+
+SPTM's entry point branches on which GENTER variant was used, not on the
+caller: `#0` (`0x00201420`) is a normal call with the ID in `x16`; `#1`
+resumes an interrupted SPTM call; `#2` resumes a TXM thread; `#3` resumes an
+exclave; `#4` is a fourth entry not traced here.
+
+Handlers run with the caller's interrupt mask, so an IRQ can arrive in the
+middle of a call. SPTM then exits to the kernel's normal vectors with `ELR`
+set to the handler registered by call `0x12` (XNU's `xnu_return_to_gl2`).
+When the kernel returns from the interrupt it lands in that handler, which,
+for a thread that was inside SPTM, executes `genter #1`. For Linux:
+
+- register a small stub ending in `genter #1` (`sptm_register_exc_return()`,
+  and the `sptm_resume_from_exception` assembler macro). SPTM's handler for
+  call `0x12` accepts an address **once**, only if it lies inside a range it
+  checks (presumably the locked kernel code), and stores it in the same slot
+  its exit path loads into `ELR`;
+- `sptm_call()` already disables preemption, so the interrupt return can't
+  reschedule the thread;
+- or, for a first bring-up, call SPTM with interrupts masked and the resume
+  path is never taken (the stub should still be registered: XNU does it first).
+
+### Secondary CPUs
+
+Under SPTM, XNU's `cpu_start()` just sets the CPU's reset handler and asks the
+power manager to start the core with **no reset vector**, because SPTM owns
+it. The core boots through SPTM, which jumps to the kernel entry with a
+non-cold code. For Linux: register every CPU with `sptm_register_cpu()` on
+the boot CPU, then use the power-manager start bit, the same MMIO Asahi
+already uses.
+
 ## Still open
 
-- **SPTM boot-args layout.** Field names are in the source; offsets need RE
-  of `arm_init`.
-- **Return codes.** `SPTM_SUCCESS` = 0 and `SPTM_MAP_VALID` = 1 are pinned
-  from the M5 kernelcache (`cbnz w0` before the copy-window panic;
-  `cmp w0, #2; b.lo` for SUCCESS-or-MAP_VALID). `TABLE_ALREADY_PRESENT`
-  and the `switch_root` result bits are not.
-- **Warm, secondary and hibernate entry codes** (probably 1–3).
-- **Whether SPTM preserves x8–x18.** The wrapper assumes not. x18 matters:
-  the compiler used it for `current` until it was added to the clobber list.
-- **Whether SPTM preserves FP/SIMD (v0-v31) and SVE/SME state.** Linux
-  keeps the user's FP registers live while in the kernel, so if SPTM
-  touches them, user state is corrupted silently. Not covered by the
-  clobber list.
+- **What SPTM allows in a mapping**: which permission and cache bits are legal
+  for which frame types. This lives in SPTM's handler logic. Getting it wrong
+  panics the machine, so it's the most important remaining static question.
+- **Device mappings in detail**: how SPTM applies the I/O-range attributes and
+  filters, and whether the IOMMU (DART) tables are SPTM-managed too.
+- **What iBoot checks in the kernel image it loads.**
+- **`TABLE_ALREADY_PRESENT`, `UPDATE_DELAYED_TLBI`** and the `switch_root`
+  result bits (tested only in debug builds); **`genter #4`**.
+- **FPCR/FPSR**: not saved on the call path; SPTM writes them in a few
+  places. `fpsimd_save_and_flush_cpu_state()` covers user values; kernel
+  code doesn't depend on them.
 - **Everything that needs hardware.**
 
 ## Status of `linux-sptm/`
@@ -151,6 +249,11 @@ These come from reading XNU's boot path. None of them is in
   `!SHADOW_CALL_STACK`. `checkpatch` is clean.
 - **Disassembly:** the GENTER sequence matches XNU's. The `sptm_fixups_complete`
   assembler macro emits exactly XNU's `mov x16, #0xf; genter`.
+- **Second pass:** `sptm.c` saves live FP state before every call, warns on
+  batches over 64, and wraps `register_exc_return`. `sptm.h` has the
+  boot-args offsets for both chips, all pinned return codes, and assembler
+  macros for both GENTER forms the kernel needs. Builds and `checkpatch`
+  are still clean, with the option on (with and without lockdep) and off.
 - **Not done:** this is still only the call layer. None of it is wired into
   arch/arm64, and nothing has run on hardware.
 
