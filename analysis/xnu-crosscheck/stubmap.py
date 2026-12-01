@@ -52,7 +52,7 @@ for val, lst in stubs.items():
 callers = {}
 for off in range(0, tsz, 4):
     w = struct.unpack_from('<I', code, off)[0]
-    if (w & 0xFC000000) == 0x94000000:  # BL
+    if (w & 0xFC000000) in (0x94000000, 0x14000000):  # BL or B (tail call)
         imm = w & 0x3ffffff
         if imm & 0x2000000: imm -= 0x4000000
         tgt = tva + off + imm*4

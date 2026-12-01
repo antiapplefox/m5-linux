@@ -44,3 +44,7 @@ analysis/xnu/
 
 # Build workspace — cloned upstream repos and build outputs
 build/
+
+# Python bytecode
+__pycache__/
+*.pyc
