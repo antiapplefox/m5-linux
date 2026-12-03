@@ -1,0 +1,291 @@
+{
+ "0xfffffe000b7479d8": {
+  "names": [
+   "kern_dump_save_note_data"
+  ],
+  "reads": [
+   "0x060 ldr x26"
+  ]
+ },
+ "0xfffffe000b747b78": {
+  "names": [],
+  "reads": [
+   "0x060 ldr x23"
+  ]
+ },
+ "0xfffffe000b747c34": {
+  "names": [],
+  "reads": [
+   "0x060 ldr x8"
+  ]
+ },
+ "0xfffffe000b773bf4": {
+  "names": [],
+  "reads": [
+   "0x030 ldr x11",
+   "0x040 ldr x12",
+   "0x048 ldr x12"
+  ]
+ },
+ "0xfffffe000b773d70": {
+  "names": [],
+  "reads": [
+   "0x030 ldr x15",
+   "0x030 ldr x8",
+   "0x040 ldr x11",
+   "0x040 ldr x16",
+   "0x048 ldr x11",
+   "0x048 ldr x14",
+   "0x048 ldr x15",
+   "0x048 ldr x16"
+  ]
+ },
+ "0xfffffe000b773f90": {
+  "names": [],
+  "reads": [
+   "0x030 ldr x12",
+   "0x040 ldr x13",
+   "0x048 ldr x13"
+  ]
+ },
+ "0xfffffe000b77eeb8": {
+  "names": [],
+  "reads": [
+   "0x060 ldr x19"
+  ]
+ },
+ "0xfffffe000b8df094": {
+  "names": [
+   "arm64_maxoffset",
+   "arm_maxoffset",
+   "pmap",
+   "pmap_panic_dev_wimg_on_managed"
+  ],
+  "reads": [
+   "0x068 ldr w8"
+  ]
+ },
+ "0xfffffe000b8ee6a8": {
+  "names": [],
+  "reads": [
+   "0x318 ldr x9",
+   "0x320 ldr w9",
+   "0x328 ldr x9",
+   "0x330 ldr w8"
+  ]
+ },
+ "0xfffffe000b8f079c": {
+  "names": [
+   "kvtophys_nofail"
+  ],
+  "reads": [
+   "0x000 ldr x8"
+  ]
+ },
+ "0xfffffe000b8f1334": {
+  "names": [
+   "_enable_timebase_event_stream",
+   "aprr_jit",
+   "arm_init",
+   "diversify_user_jop",
+   "drain_uart_sync",
+   "enable_sme",
+   "icdsb",
+   "immediate_NMI"
+  ],
+  "reads": [
+   "0x018 ldr x8",
+   "0x190 ldr w8",
+   "0x198 ldr x8",
+   "0x338 ldr x8"
+  ]
+ },
+ "0xfffffe000b8f1c68": {
+  "names": [
+   "__BOOTDATA",
+   "__DATA",
+   "__DATA_CONST",
+   "__HIBDATA",
+   "__KLD",
+   "__KLDDATA",
+   "__LAST",
+   "__LASTDATA_CONST"
+  ],
+  "reads": [
+   "0x008 ldp x9",
+   "0x060 ldr x8",
+   "0x1d8 ldr x0"
+  ]
+ },
+ "0xfffffe000b8f348c": {
+  "names": [],
+  "reads": [
+   "0x2d8 ldr x9",
+   "0x2e0 ldr x9",
+   "0x2e8 ldr x8"
+  ]
+ },
+ "0xfffffe000b8f3d64": {
+  "names": [
+   "keepsyms"
+  ],
+  "reads": [
+   "0x020 ldp x0"
+  ]
+ },
+ "0xfffffe000b9000e4": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x8"
+  ]
+ },
+ "0xfffffe000b90e048": {
+  "names": [],
+  "reads": [
+   "0x030 ldr x12",
+   "0x030 ldr x13",
+   "0x030 ldr x8",
+   "0x040 ldr x11",
+   "0x048 ldr x12",
+   "0x048 ldr x13",
+   "0x048 ldr x8"
+  ]
+ },
+ "0xfffffe000b90eabc": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x9"
+  ]
+ },
+ "0xfffffe000b90ef30": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x8"
+  ]
+ },
+ "0xfffffe000b90f090": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x8"
+  ]
+ },
+ "0xfffffe000b90f258": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x8"
+  ]
+ },
+ "0xfffffe000b91235c": {
+  "names": [],
+  "reads": [
+   "0x310 ldr x0"
+  ]
+ },
+ "0xfffffe000b972560": {
+  "names": [],
+  "reads": [
+   "0x030 ldr x11",
+   "0x040 ldr x12",
+   "0x048 ldr x12"
+  ]
+ },
+ "0xfffffe000b97268c": {
+  "names": [],
+  "reads": [
+   "0x030 ldr x11",
+   "0x040 ldr x12",
+   "0x048 ldr x12"
+  ]
+ },
+ "0xfffffe000bd4c850": {
+  "names": [
+   "kvtophys_nofail"
+  ],
+  "reads": [
+   "0x030 ldr x8"
+  ]
+ },
+ "0xfffffe000be87cc4": {
+  "names": [],
+  "reads": [
+   "0x030 ldr x15",
+   "0x040 ldr x17",
+   "0x048 ldr x17"
+  ]
+ },
+ "0xfffffe000beb2634": {
+  "names": [
+   "__TEXT",
+   "__binname",
+   "allocAndInitFakeKext",
+   "mach_kernel",
+   "sptm"
+  ],
+  "reads": [
+   "0x060 ldr x9"
+  ]
+ },
+ "0xfffffe000bec5964": {
+  "names": [],
+  "reads": [
+   "0x060 ldr x8",
+   "0x060 ldr x9"
+  ]
+ },
+ "0xfffffe000befd260": {
+  "names": [
+   "secure_hmac_update_and_compress_page"
+  ],
+  "reads": [
+   "0x308 ldr x20",
+   "0x308 ldr x8"
+  ]
+ },
+ "0xfffffe000c001a58": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x8"
+  ]
+ },
+ "0xfffffe000c004e88": {
+  "names": [
+   "haltmslog",
+   "haltmspanic",
+   "noidle",
+   "poweron",
+   "swd_panic",
+   "swd_sleeptimeout",
+   "swd_timeout",
+   "swd_waketimeout"
+  ],
+  "reads": [
+   "0x308 ldr x8"
+  ]
+ },
+ "0xfffffe000c009ffc": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x9"
+  ]
+ },
+ "0xfffffe000c0209d4": {
+  "names": [],
+  "reads": [
+   "0x308 ldr x9"
+  ]
+ },
+ "0xfffffe000c029e00": {
+  "names": [],
+  "reads": [
+   "0x178 ldr x22"
+  ]
+ },
+ "0xfffffe000c02ab84": {
+  "names": [],
+  "reads": [
+   "0x2f0 ldr x1",
+   "0x2f8 ldr x2",
+   "0x300 ldr x3"
+  ]
+ }
+}

@@ -1,0 +1,1654 @@
+{
+ "0x0:0x0": {
+  "stub": "0xfffffe000c066758",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9000e4",
+    []
+   ]
+  ]
+ },
+ "0x0:0x1": {
+  "stub": "0xfffffe000c066780",
+  "ncallsites": 28,
+  "funcs": [
+   [
+    "0xfffffe000b8da194",
+    [
+     "ptd_info_init"
+    ]
+   ],
+   [
+    "0xfffffe000b8db050",
+    [
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b8dc248",
+    [
+     "pa_get_ptd",
+     "pmap_page_protect_options_with_flush_range",
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b8de274",
+    [
+     "pa_get_ptd",
+     "sptm_get_page_table_refcnt"
+    ]
+   ],
+   [
+    "0xfffffe000b8df42c",
+    []
+   ],
+   [
+    "0xfffffe000b8df558",
+    [
+     "ptd_info_init"
+    ]
+   ],
+   [
+    "0xfffffe000b8df9ec",
+    [
+     "kvtophys_nofail",
+     "pmap_create_options_internal"
+    ]
+   ],
+   [
+    "0xfffffe000b8e01f4",
+    [
+     "kvtophys_nofail",
+     "pmap_unmap_commpage"
+    ]
+   ],
+   [
+    "0xfffffe000b8e7640",
+    [
+     "pmap_set_nested_internal"
+    ]
+   ],
+   [
+    "0xfffffe000b8eceb4",
+    [
+     "pmap_mark_page_as_iommu"
+    ]
+   ],
+   [
+    "0xfffffe000b8ed2ec",
+    [
+     "pmap_unmark_page_as_iommu"
+    ]
+   ],
+   [
+    "0xfffffe000b8ed9fc",
+    [
+     "kvtophys_nofail"
+    ]
+   ],
+   [
+    "0xfffffe000b8edc50",
+    []
+   ],
+   [
+    "0xfffffe000b8f0a20",
+    [
+     "pmap_recycle_page",
+     "sptm_frame_is_last_mapping",
+     "sptm_get_frame_type",
+     "sptm_paddr_is_inflight"
+    ]
+   ],
+   [
+    "0xfffffe000b901da0",
+    [
+     "kvtophys_nofail",
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b901e90",
+    [
+     "kvtophys_nofail",
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b925884",
+    []
+   ],
+   [
+    "0xfffffe000b925a3c",
+    []
+   ]
+  ]
+ },
+ "0x0:0x2": {
+  "stub": "0xfffffe000c0667a8",
+  "ncallsites": 9,
+  "funcs": [
+   [
+    "0xfffffe000b8db050",
+    [
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b8de610",
+    [
+     "pmap_map_bd_with_options",
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b8de868",
+    [
+     "pmap_map_high_window_bd"
+    ]
+   ],
+   [
+    "0xfffffe000b8df558",
+    [
+     "ptd_info_init"
+    ]
+   ],
+   [
+    "0xfffffe000b8e714c",
+    [
+     "kvtophys_nofail"
+    ]
+   ],
+   [
+    "0xfffffe000b8e71e0",
+    [
+     "pmap_map_cpu_windows_copy_internal"
+    ]
+   ],
+   [
+    "0xfffffe000b8f4228",
+    []
+   ]
+  ]
+ },
+ "0x0:0x3": {
+  "stub": "0xfffffe000c0667d0",
+  "ncallsites": 3,
+  "funcs": [
+   [
+    "0xfffffe000b8da194",
+    [
+     "ptd_info_init"
+    ]
+   ],
+   [
+    "0xfffffe000b8df558",
+    [
+     "ptd_info_init"
+    ]
+   ],
+   [
+    "0xfffffe000b8eaea0",
+    [
+     "pmap_insert_commpage_internal"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x4": {
+  "stub": "0xfffffe000c0667f8",
+  "ncallsites": 3,
+  "funcs": [
+   [
+    "0xfffffe000b8df558",
+    [
+     "ptd_info_init"
+    ]
+   ],
+   [
+    "0xfffffe000b8e01f4",
+    [
+     "kvtophys_nofail",
+     "pmap_unmap_commpage"
+    ]
+   ],
+   [
+    "0xfffffe000b8e0c88",
+    [
+     "pa_get_ptd",
+     "pmap_tte_deallocate",
+     "pmap_tte_remove"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x5": {
+  "stub": "0xfffffe000c066820",
+  "ncallsites": 11,
+  "funcs": [
+   [
+    "0xfffffe000b8dd99c",
+    []
+   ],
+   [
+    "0xfffffe000b8e4828",
+    [
+     "pmap_protect_options_internal"
+    ]
+   ],
+   [
+    "0xfffffe000b8e5060",
+    [
+     "pmap_change_wiring_internal"
+    ]
+   ],
+   [
+    "0xfffffe000b8e5ebc",
+    [
+     "pa_get_ptd",
+     "phys_attribute_clear_range_internal",
+     "pmap_pin_leaf_table",
+     "pmap_unpin_leaf_table"
+    ]
+   ],
+   [
+    "0xfffffe000b8e88dc",
+    [
+     "pmap_unnest_options_internal"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x6": {
+  "stub": "0xfffffe000c066848",
+  "ncallsites": 5,
+  "funcs": [
+   [
+    "0xfffffe000b8dc248",
+    [
+     "pa_get_ptd",
+     "pmap_page_protect_options_with_flush_range",
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b8e22a0",
+    [
+     "arm_force_fast_fault_with_flush_range",
+     "pa_get_ptd"
+    ]
+   ],
+   [
+    "0xfffffe000b8e34d8",
+    [
+     "arm_clear_fast_fault",
+     "pa_get_ptd"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x7": {
+  "stub": "0xfffffe000c066870",
+  "ncallsites": 3,
+  "funcs": [
+   [
+    "0xfffffe000b8db560",
+    [
+     "pa_get_ptd",
+     "pmap_pin_leaf_table",
+     "pmap_remove_range_options",
+     "pvh_lock_nopreempt"
+    ]
+   ],
+   [
+    "0xfffffe000b8e7578",
+    [
+     "pmap_cpu_windows_copy_addr"
+    ]
+   ],
+   [
+    "0xfffffe000b8f433c",
+    [
+     "ml_set_interrupts_enabled_with_debug"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x8": {
+  "stub": "0xfffffe000c066898",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8ddc80",
+    [
+     "pmap_disjoint_unmap"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x9": {
+  "stub": "0xfffffe000c0668c0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e8180",
+    [
+     "pmap_set_shared_region"
+    ]
+   ]
+  ]
+ },
+ "0x0:0xa": {
+  "stub": "0xfffffe000c066910",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e85e0",
+    [
+     "pmap_nest_internal"
+    ]
+   ]
+  ]
+ },
+ "0x0:0xb": {
+  "stub": "0xfffffe000c066938",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b8e7964",
+    [
+     "pmap_trim_range",
+     "pmap_tte_trim",
+     "sptm_get_page_table_refcnt"
+    ]
+   ],
+   [
+    "0xfffffe000b8e88dc",
+    [
+     "pmap_unnest_options_internal"
+    ]
+   ]
+  ]
+ },
+ "0x0:0xc": {
+  "stub": "0xfffffe000c066960",
+  "ncallsites": 7,
+  "funcs": [
+   [
+    "0xfffffe000b859b28",
+    []
+   ],
+   [
+    "0xfffffe000b8a0218",
+    []
+   ],
+   [
+    "0xfffffe000b8e45c4",
+    [
+     "pmap_disable_user_jop_internal"
+    ]
+   ],
+   [
+    "0xfffffe000bcf6f94",
+    []
+   ],
+   [
+    "0xfffffe000bcfd8d8",
+    []
+   ]
+  ]
+ },
+ "0x0:0xd": {
+  "stub": "0xfffffe000c066988",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e1acc",
+    [
+     "pmap_switch_internal"
+    ]
+   ]
+  ]
+ },
+ "0x0:0xe": {
+  "stub": "0xfffffe000c0669b0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9005e8",
+    [
+     "cluster_power",
+     "cpumask",
+     "cpus",
+     "enable_skstb",
+     "enable_skstsct",
+     "name"
+    ]
+   ]
+  ]
+ },
+ "0x0:0xf": {
+  "stub": "0xfffffe000c066a00",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x10": {
+  "stub": "0xfffffe000c066b40",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e7d38",
+    [
+     "ml_set_interrupts_enabled_with_debug"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x11": {
+  "stub": "0xfffffe000c066b68",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e8078",
+    [
+     "ml_set_interrupts_enabled_with_debug"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x12": {
+  "stub": "0xfffffe000c066b90",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8f1334",
+    [
+     "_enable_timebase_event_stream",
+     "aprr_jit",
+     "arm_init",
+     "diversify_user_jop",
+     "drain_uart_sync",
+     "enable_sme"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x13": {
+  "stub": "0xfffffe000c066bb8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8f079c",
+    [
+     "kvtophys_nofail"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x14": {
+  "stub": "0xfffffe000c0669d8",
+  "ncallsites": 5,
+  "funcs": [
+   [
+    "0xfffffe000b8f3d64",
+    [
+     "keepsyms"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x15": {
+  "stub": "0xfffffe000c066be0",
+  "ncallsites": 13,
+  "funcs": [
+   [
+    "0xfffffe000b8dc248",
+    [
+     "pa_get_ptd",
+     "pmap_page_protect_options_with_flush_range",
+     "sptm_get_frame_type"
+    ]
+   ],
+   [
+    "0xfffffe000b8dd898",
+    []
+   ],
+   [
+    "0xfffffe000b8e22a0",
+    [
+     "arm_force_fast_fault_with_flush_range",
+     "pa_get_ptd"
+    ]
+   ],
+   [
+    "0xfffffe000b8e5ebc",
+    [
+     "pa_get_ptd",
+     "phys_attribute_clear_range_internal",
+     "pmap_pin_leaf_table",
+     "pmap_unpin_leaf_table"
+    ]
+   ],
+   [
+    "0xfffffe000b8e9184",
+    [
+     "pa_get_ptd",
+     "pmap_batch_set_cache_attributes_internal",
+     "pmap_sptm_update_cache_attr_ops_collect",
+     "unified_page_list_iterator_init"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x16": {
+  "stub": "0xfffffe000c066c80",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x17": {
+  "stub": "0xfffffe000c066ca8",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x18": {
+  "stub": "0xfffffe000c067cd4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8fe500",
+    []
+   ]
+  ]
+ },
+ "0x0:0x19": {
+  "stub": "0xfffffe000c067ce4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8ecaec",
+    [
+     "ml_set_interrupts_enabled_with_debug",
+     "pmap_stage1_tlb_op_internal"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x1a": {
+  "stub": "0xfffffe000c067cf4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8d9098",
+    [
+     "ml_set_interrupts_enabled_with_debug"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x1b": {
+  "stub": "0xfffffe000c067d14",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8ec7a0",
+    []
+   ]
+  ]
+ },
+ "0x0:0x1c": {
+  "stub": "0xfffffe000c067d04",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8ec764",
+    []
+   ]
+  ]
+ },
+ "0x0:0x1d": {
+  "stub": "0xfffffe000c066d98",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x1e": {
+  "stub": "0xfffffe000c066dc0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b912404",
+    [
+     "kvtophys_nofail"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x1f": {
+  "stub": "0xfffffe000c066de8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000beff530",
+    []
+   ]
+  ]
+ },
+ "0x0:0x20": {
+  "stub": "0xfffffe000c066e10",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000beff530",
+    []
+   ]
+  ]
+ },
+ "0x0:0x21": {
+  "stub": "0xfffffe000c066c08",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8ede2c",
+    [
+     "pmap_iofilter_protected_write",
+     "sptm_get_frame_type"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x22": {
+  "stub": "0xfffffe000c067f60",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x23": {
+  "stub": "0xfffffe000c066c30",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x24": {
+  "stub": "0xfffffe000c066c58",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x25": {
+  "stub": "0xfffffe000c066cf8",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x26": {
+  "stub": "0xfffffe000c066a28",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x27": {
+  "stub": "0xfffffe000c0668e8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e8180",
+    [
+     "pmap_set_shared_region"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x28": {
+  "stub": "0xfffffe000c066d20",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e7e00",
+    [
+     "ml_set_interrupts_enabled_with_debug"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x29": {
+  "stub": "0xfffffe000c066a50",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x2a": {
+  "stub": "0xfffffe000c066a78",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x2b": {
+  "stub": "0xfffffe000c066d48",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e15bc",
+    [
+     "pmap_remove_options_internal",
+     "sptm_get_page_table_refcnt"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x2c": {
+  "stub": "0xfffffe000c066d70",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8e15bc",
+    [
+     "pmap_remove_options_internal",
+     "sptm_get_page_table_refcnt"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x2d": {
+  "stub": "0xfffffe000c066aa0",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b7a6964",
+    []
+   ],
+   [
+    "0xfffffe000b7a6a38",
+    []
+   ]
+  ]
+ },
+ "0x0:0x2e": {
+  "stub": "0xfffffe000c066ac8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8f1334",
+    [
+     "_enable_timebase_event_stream",
+     "aprr_jit",
+     "arm_init",
+     "diversify_user_jop",
+     "drain_uart_sync",
+     "enable_sme"
+    ]
+   ]
+  ]
+ },
+ "0x0:0x2f": {
+  "stub": "0xfffffe000c066b18",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x30": {
+  "stub": "0xfffffe000c066af0",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x0:0x31": {
+  "stub": "0xfffffe000c066cd0",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x3:0x0": {
+  "stub": "0xfffffe000c0670cc",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9166c8",
+    []
+   ]
+  ]
+ },
+ "0x3:0x1": {
+  "stub": "0xfffffe000c0670f8",
+  "ncallsites": 3,
+  "funcs": [
+   [
+    "0xfffffe000b914d88",
+    []
+   ]
+  ]
+ },
+ "0x3:0x2": {
+  "stub": "0xfffffe000c067124",
+  "ncallsites": 3,
+  "funcs": [
+   [
+    "0xfffffe000b915974",
+    []
+   ]
+  ]
+ },
+ "0x3:0x3": {
+  "stub": "0xfffffe000c067150",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b915384",
+    []
+   ]
+  ]
+ },
+ "0x3:0x4": {
+  "stub": "0xfffffe000c06717c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0x5": {
+  "stub": "0xfffffe000c0671a8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0x6": {
+  "stub": "0xfffffe000c0671d4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0x7": {
+  "stub": "0xfffffe000c067200",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0x8": {
+  "stub": "0xfffffe000c06722c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0x9": {
+  "stub": "0xfffffe000c067258",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0xa": {
+  "stub": "0xfffffe000c067284",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0xb": {
+  "stub": "0xfffffe000c0672b0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0xc": {
+  "stub": "0xfffffe000c0672dc",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0xd": {
+  "stub": "0xfffffe000c067308",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0xe": {
+  "stub": "0xfffffe000c067334",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0xf": {
+  "stub": "0xfffffe000c067360",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0x10": {
+  "stub": "0xfffffe000c06738c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x3:0x11": {
+  "stub": "0xfffffe000c0673b8",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x3:0x12": {
+  "stub": "0xfffffe000c0673e4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914708",
+    []
+   ]
+  ]
+ },
+ "0x5:0x0": {
+  "stub": "0xfffffe000c067a6c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91af60",
+    []
+   ]
+  ]
+ },
+ "0x5:0x1": {
+  "stub": "0xfffffe000c067a14",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b214",
+    []
+   ]
+  ]
+ },
+ "0x5:0x2": {
+  "stub": "0xfffffe000c067a40",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b058",
+    []
+   ]
+  ]
+ },
+ "0x6:0x0": {
+  "stub": "0xfffffe000c066f40",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x6:0x1": {
+  "stub": "0xfffffe000c066f6c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x6:0x2": {
+  "stub": "0xfffffe000c066f98",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x6:0x3": {
+  "stub": "0xfffffe000c066fc4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b794",
+    []
+   ]
+  ]
+ },
+ "0x6:0x4": {
+  "stub": "0xfffffe000c066ff0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x6:0x5": {
+  "stub": "0xfffffe000c06701c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x6:0x6": {
+  "stub": "0xfffffe000c067048",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x6:0x7": {
+  "stub": "0xfffffe000c067074",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x6:0x8": {
+  "stub": "0xfffffe000c0670a0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b91b4bc",
+    []
+   ]
+  ]
+ },
+ "0x7:0x0": {
+  "stub": "0xfffffe000c067a98",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b914108",
+    [
+     "uat_init"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x1": {
+  "stub": "0xfffffe000c067ac4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9126e4",
+    [
+     "uat_destroy_state_and_free_pages",
+     "uat_get_root_table_paddr"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x2": {
+  "stub": "0xfffffe000c067af0",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b913a4c",
+    [
+     "uat_allocate_tables",
+     "uat_get_ptep",
+     "uat_get_root_table_paddr"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x3": {
+  "stub": "0xfffffe000c067b1c",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b91386c",
+    [
+     "uat_get_root_table_paddr"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x4": {
+  "stub": "0xfffffe000c067b48",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b913da0",
+    [
+     "kvtophys_nofail"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x5": {
+  "stub": "0xfffffe000c067b74",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b913da0",
+    [
+     "kvtophys_nofail"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x6": {
+  "stub": "0xfffffe000c067ba0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9126e4",
+    [
+     "uat_destroy_state_and_free_pages",
+     "uat_get_root_table_paddr"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x7": {
+  "stub": "0xfffffe000c067bcc",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9126e4",
+    [
+     "uat_destroy_state_and_free_pages",
+     "uat_get_root_table_paddr"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x8": {
+  "stub": "0xfffffe000c067bf8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9134dc",
+    [
+     "kvtophys_nofail"
+    ]
+   ]
+  ]
+ },
+ "0x7:0x9": {
+  "stub": "0xfffffe000c067c24",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9134dc",
+    [
+     "kvtophys_nofail"
+    ]
+   ]
+  ]
+ },
+ "0x7:0xa": {
+  "stub": "0xfffffe000c067c50",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9126e4",
+    [
+     "uat_destroy_state_and_free_pages",
+     "uat_get_root_table_paddr"
+    ]
+   ]
+  ]
+ },
+ "0x7:0xb": {
+  "stub": "0xfffffe000c067c7c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9126e4",
+    [
+     "uat_destroy_state_and_free_pages",
+     "uat_get_root_table_paddr"
+    ]
+   ]
+  ]
+ },
+ "0x7:0xc": {
+  "stub": "0xfffffe000c067ca8",
+  "ncallsites": 6,
+  "funcs": [
+   [
+    "0xfffffe000b914464",
+    [
+     "kvtophys_nofail",
+     "uat_private_mode_global_data",
+     "uat_shared_mode_global_data"
+    ]
+   ]
+  ]
+ },
+ "0x9:0x0": {
+  "stub": "0xfffffe000c067d24",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x1": {
+  "stub": "0xfffffe000c067d50",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x2": {
+  "stub": "0xfffffe000c067d7c",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x3": {
+  "stub": "0xfffffe000c067da8",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x4": {
+  "stub": "0xfffffe000c067dd4",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x5": {
+  "stub": "0xfffffe000c067e00",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x6": {
+  "stub": "0xfffffe000c067e2c",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x7": {
+  "stub": "0xfffffe000c067e58",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x8": {
+  "stub": "0xfffffe000c067e84",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0x9": {
+  "stub": "0xfffffe000c067eb0",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0xa": {
+  "stub": "0xfffffe000c067edc",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0xb": {
+  "stub": "0xfffffe000c067f08",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0x9:0xc": {
+  "stub": "0xfffffe000c067f34",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xa:0x0": {
+  "stub": "0xfffffe000c066e38",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000befd260",
+    [
+     "secure_hmac_update_and_compress_page"
+    ]
+   ]
+  ]
+ },
+ "0xa:0x1": {
+  "stub": "0xfffffe000c066e64",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000befd260",
+    [
+     "secure_hmac_update_and_compress_page"
+    ]
+   ]
+  ]
+ },
+ "0xa:0x2": {
+  "stub": "0xfffffe000c066e90",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000befd260",
+    [
+     "secure_hmac_update_and_compress_page"
+    ]
+   ]
+  ]
+ },
+ "0xa:0x3": {
+  "stub": "0xfffffe000c066ebc",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000befd260",
+    [
+     "secure_hmac_update_and_compress_page"
+    ]
+   ]
+  ]
+ },
+ "0xa:0x4": {
+  "stub": "0xfffffe000c066ee8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b912590",
+    [
+     "kvtophys_nofail",
+     "secure_hmac_finalize_image"
+    ]
+   ]
+  ]
+ },
+ "0xa:0x5": {
+  "stub": "0xfffffe000c066f14",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b8ede2c",
+    [
+     "pmap_iofilter_protected_write",
+     "sptm_get_frame_type"
+    ]
+   ]
+  ]
+ },
+ "0xb:0x0": {
+  "stub": "0xfffffe000c0676d0",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x1": {
+  "stub": "0xfffffe000c0676fc",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x2": {
+  "stub": "0xfffffe000c067728",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x3": {
+  "stub": "0xfffffe000c067754",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x4": {
+  "stub": "0xfffffe000c067780",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x5": {
+  "stub": "0xfffffe000c0677ac",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x6": {
+  "stub": "0xfffffe000c0677d8",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x7": {
+  "stub": "0xfffffe000c067804",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x8": {
+  "stub": "0xfffffe000c067830",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x9": {
+  "stub": "0xfffffe000c06785c",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0xa": {
+  "stub": "0xfffffe000c067888",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0xb": {
+  "stub": "0xfffffe000c0678b4",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0xc": {
+  "stub": "0xfffffe000c0678e0",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0xd": {
+  "stub": "0xfffffe000c06790c",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0xe": {
+  "stub": "0xfffffe000c067938",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0xf": {
+  "stub": "0xfffffe000c067964",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x10": {
+  "stub": "0xfffffe000c067990",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x11": {
+  "stub": "0xfffffe000c0679bc",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xb:0x12": {
+  "stub": "0xfffffe000c0679e8",
+  "ncallsites": 0,
+  "funcs": []
+ },
+ "0xd:0x0": {
+  "stub": "0xfffffe000c067410",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b91a200",
+    []
+   ]
+  ]
+ },
+ "0xd:0x1": {
+  "stub": "0xfffffe000c06743c",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b918964",
+    []
+   ]
+  ]
+ },
+ "0xd:0x2": {
+  "stub": "0xfffffe000c067468",
+  "ncallsites": 3,
+  "funcs": [
+   [
+    "0xfffffe000b9194ac",
+    []
+   ]
+  ]
+ },
+ "0xd:0x3": {
+  "stub": "0xfffffe000c067494",
+  "ncallsites": 2,
+  "funcs": [
+   [
+    "0xfffffe000b918cd4",
+    []
+   ]
+  ]
+ },
+ "0xd:0x4": {
+  "stub": "0xfffffe000c0674c0",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0x5": {
+  "stub": "0xfffffe000c0674ec",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0x6": {
+  "stub": "0xfffffe000c067518",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0x7": {
+  "stub": "0xfffffe000c067544",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0x8": {
+  "stub": "0xfffffe000c067570",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0x9": {
+  "stub": "0xfffffe000c06759c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0xa": {
+  "stub": "0xfffffe000c0675c8",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0xb": {
+  "stub": "0xfffffe000c0675f4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0xc": {
+  "stub": "0xfffffe000c067678",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0xd": {
+  "stub": "0xfffffe000c0676a4",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0xe": {
+  "stub": "0xfffffe000c067620",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ },
+ "0xd:0xf": {
+  "stub": "0xfffffe000c06764c",
+  "ncallsites": 1,
+  "funcs": [
+   [
+    "0xfffffe000b9183cc",
+    []
+   ]
+  ]
+ }
+}

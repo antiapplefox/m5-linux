@@ -6,6 +6,14 @@ Linux on Apple Silicon Macs that ship the **Secure Page Table Monitor (SPTM)**
 on, and intended to feed back into, the [Asahi Linux](https://asahilinux.org/)
 project.
 
+> **Update:** `docs/xnu-crosscheck.md` checks this work against Apple's
+> published XNU source (macOS 26.5) and the M4/M5 kernelcaches. Several
+> subsystem-0 labels and most of the old `sptm.c` wrappers were wrong. The
+> corrected IDs are in `analysis/xnu-crosscheck/subsys0-ids.csv`, and
+> `linux-sptm/` has been rewritten. The doc also lists new structural
+> blockers: kernel text is locked at the first SPTM call, Linux has to live
+> inside the iBoot-registered image, and Linux has to start with the MMU on.
+
 > **Status:** the static reverse-engineering picture is closed end-to-end,
 > and both code artifacts (m1n1 SPTM-shim patches and the Linux
 > `arch/arm64/mm/sptm.c` scaffold) **build clean against current upstream

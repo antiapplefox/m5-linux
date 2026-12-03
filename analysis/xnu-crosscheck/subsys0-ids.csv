@@ -1,0 +1,34 @@
+id,function,confidence,evidence (macOS 26.5 25F71; identical on T8132 and T8142),previous label in analysis/sptm/sptm-subsys0-labels.csv
+0x00,(unidentified),-,1 call site; caller not identifiable from public source,unknown
+0x01,sptm_retype,confirmed,named stub _sptm_retype; 28-29 sites; w1=current type w2=new type x3=params,sptm_retype (args were swapped in sptm.c)
+0x02,sptm_map_page,high,callers pmap_map_bd_with_options / pmap_map_high_window_bd / pmap_map_cpu_windows_copy_internal; x0=root x1=va x2=pte x3=0|1(NO_OUTPUT),sptm_map_page / sptm_uat_map_table (M)
+0x03,sptm_map_table,high,callers pmap_expand + commpage setup + pmap_insert_commpage_internal; x2=level x3=table_pa|3,sptm_uat_get_info (M)
+0x04,sptm_unmap_table,high,callers pmap_tte_remove / pmap_unmap_commpage / commpage setup; x2=level,uat_state_get_root_table_paddr (M+)
+0x05,sptm_update_region,high,callers pmap_protect_options_internal / change_wiring / unnest / multipage submit; 5 args; x4=options,sptm_update_region (M+)
+0x06,sptm_update_disjoint,high,callers pmap_page_protect / arm_force_fast_fault / arm_clear_fast_fault,sptm_drop_table_refcnts (L)
+0x07,sptm_unmap_region,high,callers pmap_remove_range_options / cpu-window unmap / stack page unmap; x2=count,sptm_disjoint_op (L)
+0x08,sptm_unmap_disjoint,high,sole caller pmap_disjoint_unmap,sptm_update_disjoint (L)
+0x09,sptm_configure_shared_region,high,pmap_set_shared_region; first of two calls (source and binary order agree),sptm_configure_shared_region (H)
+0x0a,sptm_nest_region,high,sole caller pmap_nest_internal,sptm_unnest_region (H)
+0x0b,sptm_unnest_region,high,callers pmap_unnest_options_internal / pmap_tte_trim,nest/unnest variant (M)
+0x0c,sptm_configure_root,high,pmap_disable_user_jop_internal passes (root 0 0x2=JOP); MTE paths pass 0x1/0x8/0x10/0x40,sptm_set_shared_region (M)
+0x0d,sptm_switch_root,confirmed,tail-called from pmap_switch_internal with (root 0 0) or (root 0x40 0x40),sptm_switch_root (H; but args and 'needs GL2 trampoline' were wrong)
+0x0e,sptm_register_cpu,high,sole caller ml_parse_cpu_topology; x0=cpu phys_id,CPU topology query (confirmed)
+0x0f,FIXUPS_COMPLETE (boot),confirmed,raw GENTER in XNU _start right after msr VBAR_EL1; no stub callers,boot handoff (value right; timing/semantics wrong)
+0x10,(user-pointer signing family?),low,caller disables interrupts; not needed for Linux,sptm_slide_region (M)
+0x11,(user-pointer signing family?),low,caller disables interrupts; not needed for Linux,sptm_set_shared_region (M)
+0x12,sptm_register_xnu_exc_return,high,arm_init; first SPTM call in arm_init (source order),sptm_register_cpu (H) -- sptm.c used this ID for register_cpu
+0x13,sptm_cpu_id,confirmed,x0=cpu phys_id; result * 0x8000 = per-CPU IOMMU scratch offset exactly as in pmap_cpu_data_init,sptm_n_cpus (H)
+0x14,sptm_serial_putc,medium,5 call sites in console/debug paths (source has 5),debug/IRQ helper (L)
+0x15,sptm_update_disjoint_multipage,high,callers pmap_batch_set_cache_attributes_internal + inlined pmap_multipage_op_submit_disjoint,sptm_map_page (H) -- sptm.c used this ID for set_pte
+0x18-0x1c,(guest / hypervisor family),-,different stub shape; callers in sleh.c guest-fault path and pmap_stage1_tlb_op_internal (not in public source); 0x1c is a tail call found once stubmap.py counted B,unused
+0x1e,(unidentified),-,x0=PA of a buffer x1=count<=32; caller not in public source,uat_state_get_root_table_paddr (H) -- sptm.c used this ID
+0x1f-0x20,(hibernation / wake path),-,caller is the wake path,sptm_register_io_frame (M+)
+0x21,sptm_iofilter_protected_write (or hib variant),medium,sole caller pmap_iofilter_protected_write,register_xnu_exc_return (M)
+0x23-0x24,(page-list batch op),-,2 sites each in a vm_pmap.c page-list function,unused
+0x27,sptm_set_shared_region,high,pmap_set_shared_region; second of two calls,sptm_nest_region (M)
+0x28,(user-pointer signing family?),low,caller disables interrupts,nest_region pair (M)
+0x2b,sptm_condemn_leaf_table,high,pmap_remove_options_internal; first call and result checked (source order),sptm_uat_unmap_table (H) -- sptm.c used this ID
+0x2c,sptm_uncondemn_leaf_table,high,pmap_remove_options_internal; second conditional call,sptm_unmap_table (H)
+0x2d,(unidentified),-,2 tail calls from two small functions with no identifying strings (found once stubmap.py counted B),debug/IRQ helper (L)
+0x2e,sptm_serial_disable,high,arm_init; later call (source order),register_xnu_exc_return (M+)
